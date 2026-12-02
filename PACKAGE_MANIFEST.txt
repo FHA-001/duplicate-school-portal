@@ -1,0 +1,5 @@
+PACKAGE 1 - FIRST INSTALL (new folder; nothing to replace)
+Unzip so the folder `duplicate-school-portal` sits in C:\Users\Nabilah Habib
+NEW (everything): README.md, package.json, package-lock.json, index.html, vite.config.ts, tsconfig.json, components.json,
+vercel.json, .gitignore, .env.example, public/, src/, supabase/sql/ (001-016 + tests/), docs/
+UNTOUCHED: nothing (first install). NOT included on purpose: node_modules, dist, .env, any secrets.
