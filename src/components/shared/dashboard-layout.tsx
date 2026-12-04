@@ -30,12 +30,11 @@ import {
 } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { TISLogo } from './tis-logo';
+import { useAuth } from '@/hooks/use-auth';
+import { useBranding } from '@/hooks/use-branding';
 import { ThemeToggle } from './theme-toggle';
 import { supabase } from '@/lib/supabaseClient';
-import { getCustomSession, signOutCustomSession } from '@/lib/auth-utils';
-import { clearAdminSessionTimestamp, clearQueryCache } from '@/lib/portal-auth';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { usePortalIdentity } from '@/hooks/use-portal-identity';
 
 interface DashboardLayoutProps {
   role: 'admin' | 'teacher' | 'student' | 'parent' | 'accountant';
@@ -58,46 +57,15 @@ interface NotificationItem {
   title: string;
   message: string;
   type: string;
-  related_submission_id: string | null;
+  link: string | null;
   is_read: boolean;
   created_at: string;
 }
 
-function getNotificationPath(
-  role: DashboardLayoutProps['role'],
-  notification: NotificationItem
-): string | null {
-  switch (notification.type) {
-    case 'announcement':
-      return `/${role}/announcements`;
-
-    case 'newsletter':
-      return `/${role}/newsletters`;
-
-    case 'homework':
-      return role === 'student' ? '/student/homework' : null;
-
-    case 'result':
-      if (role === 'student') return '/student/grades';
-      if (role === 'parent') return '/parent/grades';
-      if (role === 'teacher') return '/teacher/grading';
-      if (role === 'admin') return '/admin/reports';
-      return null;
-
-    case 'payment_approved':
-    case 'payment_rejected':
-      return role === 'parent' ? '/parent/payment-history' : null;
-
-    case 'payment_submitted':
-      return role === 'accountant' ? '/accountant/payment-review' : null;
-
-    case 'session':
-      if (role === 'admin') return '/admin/settings';
-      return `/${role}`;
-
-    default:
-      return null;
-  }
+function getNotificationPath(role: DashboardLayoutProps['role'], notification: NotificationItem): string | null {
+  // link is set server-side (e.g. /teacher/grading); only follow links inside this user's own area
+  if (notification.link && notification.link.startsWith(`/${role}`)) return notification.link;
+  return null;
 }
 
 const adminNavSections: NavSection[] = [
@@ -111,7 +79,6 @@ const adminNavSections: NavSection[] = [
     title: 'People',
     items: [
       { label: 'Students', path: '/admin/students', icon: GraduationCap },
-      { label: 'Student Directory', path: '/admin/student-directory', icon: Users },
       { label: 'Teachers', path: '/admin/teachers', icon: Users },
       { label: 'Parents', path: '/admin/parents', icon: ParentsIcon },
     ]
@@ -122,8 +89,7 @@ const adminNavSections: NavSection[] = [
       { label: 'Classes', path: '/admin/classes', icon: BookOpen },
       { label: 'Subjects', path: '/admin/subjects', icon: FileText },
       { label: 'Class-Subject Assignments', path: '/admin/class-subjects', icon: LinkIcon },
-      { label: 'Grade Management', path: '/admin/grade-management', icon: Award },
-      { label: 'Class Results', path: '/admin/grades', icon: ClipboardList },
+      { label: 'Result Review', path: '/admin/grades', icon: Award },
     ]
   },
   {
@@ -242,241 +208,65 @@ export function DashboardLayout({ role, children }: DashboardLayoutProps) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const queryClient = useQueryClient();
-
-  const { data: portalIdentity } = usePortalIdentity();
+  const { identity, signOut } = useAuth();
+  const branding = useBranding();
 
   const navSections = role === 'admin' ? adminNavSections : role === 'teacher' ? teacherNavSections : role === 'parent' ? parentNavSections : role === 'accountant' ? accountantNavSections : studentNavSections;
 
-  const toggleSection = (title: string) => {
-    setExpandedSections(prev => ({
-      ...prev,
-      [title]: !prev[title]
-    }));
-  };
+  const toggleSection = (title: string) => setExpandedSections((prev) => ({ ...prev, [title]: !prev[title] }));
 
   const handleSignOut = async () => {
-    // Clear admin session timestamp on logout
-    if (role === 'admin') {
-      clearAdminSessionTimestamp();
-    }
-
-    // Clear React Query cache to prevent stale data after logout
-    clearQueryCache();
-
-    // All roles except Student use Supabase Auth sign-out
-    if (role !== 'student') {
-      await supabase.auth.signOut();
-    } else {
-      // Student uses custom-session logout
-      await signOutCustomSession();
-    }
+    await signOut();
     setLocation('/login');
   };
 
-  const { data: adminSession } = useQuery({
-    queryKey: ['adminSession'],
-    queryFn: async () => {
-      if (role !== 'admin') return null;
-      const { data } = await supabase.auth.getSession();
-      return data.session;
-    },
-  });
-
-  const customSession = role === 'student' ? getCustomSession() : null;
-
-  // Identity display: Use Supabase Auth for Admin/Parent/Teacher/Accountant, custom session for Student
-  const userName = role === 'admin'
-    ? adminSession?.user?.email?.split('@')[0] || 'Admin'
-    : role === 'student'
-    ? customSession?.full_name || 'Student'
-    : portalIdentity?.full_name || 'User';
-
+  const userName = identity?.full_name || 'User';
   const userRole = role === 'admin' ? 'Administrator' : role === 'teacher' ? 'Teacher' : role === 'accountant' ? 'Accountant' : role === 'parent' ? 'Parent' : 'Student';
   const initial = userName.charAt(0).toUpperCase();
 
-  // Notification query key: Don't depend on customSession for Teacher/Accountant/Parent
-  const notificationQueryKey = useMemo(
-    () => ['notifications', role, role === 'admin' ? adminSession?.user?.id ?? null : role === 'student' ? customSession?.id ?? null : portalIdentity?.profile_id ?? null],
-    [role, adminSession?.user?.id, customSession?.id, portalIdentity?.profile_id]
-  );
+  const notificationQueryKey = useMemo(() => ['notifications', identity?.profile_id ?? null], [identity?.profile_id]);
 
-  const { data: notifications = [], isLoading: notificationsLoading } = useQuery<NotificationItem[]>({
+  // RLS guarantees users only ever receive their own notifications
+  const { data: notifications = [], isLoading: notificationsLoading } = useQuery({
     queryKey: notificationQueryKey,
-    queryFn: async () => {
-      if (role === 'admin') {
-        if (!adminSession?.user?.id) return [];
-        const { data, error } = await supabase.rpc('get_admin_notifications', {
-          p_limit: 50,
-        });
-        if (error) throw error;
-        return (data ?? []) as NotificationItem[];
-      }
-
-      // Teacher/Accountant/Parent: Use Supabase Auth notification RPCs
-      if (role === 'teacher') {
-        const { data, error } = await supabase.rpc('get_teacher_notifications', {
-          p_limit: 50,
-        });
-        if (error) throw error;
-        return (data ?? []) as NotificationItem[];
-      }
-
-      if (role === 'accountant') {
-        const { data, error } = await supabase.rpc('get_accountant_notifications', {
-          p_limit: 50,
-        });
-        if (error) throw error;
-        return (data ?? []) as NotificationItem[];
-      }
-
-      if (role === 'parent') {
-        const { data, error } = await supabase.rpc('get_parent_notifications', {
-          p_limit: 50,
-        });
-        if (error) throw error;
-        return (data ?? []) as NotificationItem[];
-      }
-
-      // Student: Use custom-session notifications
-      if (!customSession?.session_token) return [];
-
-      const { data, error } = await supabase.rpc('get_custom_notifications', {
-        p_session_token: customSession.session_token,
-        p_limit: 50,
-      });
-      if (error) throw error;
-      return (data ?? []) as NotificationItem[];
-    },
-    enabled: role === 'admin'
-      ? Boolean(adminSession?.user?.id)
-      : role === 'student'
-      ? Boolean(customSession?.session_token)
-      : true, // Teacher/Accountant/Parent don't need custom session for Supabase Auth
+    enabled: !!identity?.profile_id,
     refetchInterval: 60_000,
-    refetchOnWindowFocus: true,
+    queryFn: async (): Promise<NotificationItem[]> => {
+      const { data, error } = await supabase
+        .from('notifications')
+        .select('id, type, title, body, link, is_read, created_at')
+        .order('created_at', { ascending: false })
+        .limit(30);
+      if (error) throw error;
+      return (data || []).map((n: any) => ({ id: n.id, type: n.type, title: n.title, message: n.body ?? '', link: n.link, is_read: n.is_read, created_at: n.created_at }));
+    },
   });
-
-  const unreadCount = notifications.filter((item) => !item.is_read).length;
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   const markNotificationRead = useMutation({
-    mutationFn: async (notificationId: string) => {
-      if (role === 'admin') {
-        const { data, error } = await supabase.rpc('mark_admin_notification_read', {
-          p_notification_id: notificationId,
-        });
-        if (error) throw error;
-        if (data?.success === false) throw new Error(data.error || 'Failed to mark notification as read');
-        return data;
-      }
-
-      // Teacher/Accountant/Parent: Use Supabase Auth notification RPCs
-      if (role === 'teacher') {
-        const { data, error } = await supabase.rpc('mark_teacher_notification_read', {
-          p_notification_id: notificationId,
-        });
-        if (error) throw error;
-        if (data?.success === false) throw new Error(data.error || 'Failed to mark notification as read');
-        return data;
-      }
-
-      if (role === 'accountant') {
-        const { data, error } = await supabase.rpc('mark_accountant_notification_read', {
-          p_notification_id: notificationId,
-        });
-        if (error) throw error;
-        if (data?.success === false) throw new Error(data.error || 'Failed to mark notification as read');
-        return data;
-      }
-
-      if (role === 'parent') {
-        const { data, error } = await supabase.rpc('mark_parent_notification_read', {
-          p_notification_id: notificationId,
-        });
-        if (error) throw error;
-        if (data?.success === false) throw new Error(data.error || 'Failed to mark notification as read');
-        return data;
-      }
-
-      // Student: Use custom-session notifications
-      if (!customSession?.session_token) {
-        throw new Error('No valid session. Please log in again.');
-      }
-
-      const { data, error } = await supabase.rpc('mark_custom_notification_read', {
-        p_session_token: customSession.session_token,
-        p_notification_id: notificationId,
-      });
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from('notifications').update({ is_read: true }).eq('id', id);
       if (error) throw error;
-      if (data?.success === false) throw new Error(data.error || 'Failed to mark notification as read');
-      return data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: notificationQueryKey });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: notificationQueryKey }),
   });
-
   const markAllNotificationsRead = useMutation({
     mutationFn: async () => {
-      if (role === 'admin') {
-        const { data, error } = await supabase.rpc('mark_all_admin_notifications_read');
-        if (error) throw error;
-        if (data?.success === false) throw new Error(data.error || 'Failed to mark notifications as read');
-        return data;
-      }
-
-      // Teacher/Accountant/Parent: Use Supabase Auth notification RPCs
-      if (role === 'teacher') {
-        const { data, error } = await supabase.rpc('mark_all_teacher_notifications_read');
-        if (error) throw error;
-        if (data?.success === false) throw new Error(data.error || 'Failed to mark notifications as read');
-        return data;
-      }
-
-      if (role === 'accountant') {
-        const { data, error } = await supabase.rpc('mark_all_accountant_notifications_read');
-        if (error) throw error;
-        if (data?.success === false) throw new Error(data.error || 'Failed to mark notifications as read');
-        return data;
-      }
-
-      if (role === 'parent') {
-        const { data, error } = await supabase.rpc('mark_all_parent_notifications_read');
-        if (error) throw error;
-        if (data?.success === false) throw new Error(data.error || 'Failed to mark notifications as read');
-        return data;
-      }
-
-      // Student: Use custom-session notifications
-      if (!customSession?.session_token) {
-        throw new Error('No valid session. Please log in again.');
-      }
-
-      const { data, error } = await supabase.rpc('mark_all_custom_notifications_read', {
-        p_session_token: customSession.session_token,
-      });
+      const { error } = await supabase.from('notifications').update({ is_read: true }).eq('is_read', false);
       if (error) throw error;
-      if (data?.success === false) throw new Error(data.error || 'Failed to mark notifications as read');
-      return data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: notificationQueryKey });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: notificationQueryKey }),
   });
 
-  const formatNotificationTime = (createdAt: string) => {
-    const created = new Date(createdAt);
-    const diffMs = Date.now() - created.getTime();
-    const diffMinutes = Math.floor(diffMs / 60_000);
-
+  const formatNotificationTime = (value: string) => {
+    const created = new Date(value);
+    const diffMinutes = Math.floor((Date.now() - created.getTime()) / 60000);
     if (diffMinutes < 1) return 'Just now';
     if (diffMinutes < 60) return `${diffMinutes}m ago`;
-
     const diffHours = Math.floor(diffMinutes / 60);
     if (diffHours < 24) return `${diffHours}h ago`;
-
     const diffDays = Math.floor(diffHours / 24);
     if (diffDays < 7) return `${diffDays}d ago`;
-
     return created.toLocaleDateString();
   };
 
@@ -486,7 +276,7 @@ export function DashboardLayout({ role, children }: DashboardLayoutProps) {
         <Link href={`/${role}`} className="flex items-center gap-3">
           <TISLogo size="sm" />
           <span className="font-heading font-bold text-white truncate">
-            TIS <span className="font-medium opacity-90 text-sm block">Portal</span>
+            {branding.short_name} <span className="font-medium opacity-90 text-sm block">Portal</span>
           </span>
         </Link>
       </div>

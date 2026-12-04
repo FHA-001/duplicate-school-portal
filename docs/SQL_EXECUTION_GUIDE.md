@@ -20,10 +20,11 @@ Open each file from `supabase/sql/` in Notepad/VS Code, copy all, paste, Run.
 | 13 | 013_function_grants.sql | who may execute which function |
 | 14 | 014_storage.sql | buckets + storage policies |
 | 15 | 015_seed_defaults.sql | 4 levels, score structures, A1-F9 bands |
+| 16 | 017_service_role_grants.sql | lets the server-side Edge Functions read/write tables (REQUIRED on newer Supabase projects) |
 | - | **Create the first admin user (below)** | |
-| 16 | 016_bootstrap_first_admin.sql | creates the first admin profile (one-time) |
-| 17 | tests/901_verify_installation.sql | read-only check: every row must show `ok = true` |
-| 18 | tests/900_security_tests.sql | role-by-role security tests (rolls back); must end "ALL TESTS PASSED" |
+| 17 | 016_bootstrap_first_admin.sql | creates the first admin profile (one-time) |
+| 18 | tests/901_verify_installation.sql | read-only check: every row must show `ok = true` |
+| 19 | tests/900_security_tests.sql | role-by-role security tests (rolls back); must end "ALL TESTS PASSED" |
 
 ## Create the first admin (between 15 and 16)
 1. Dashboard > **Authentication > Users > Add user > Create new user**: your principal's email + a strong password, tick **Auto Confirm User**.
@@ -34,7 +35,7 @@ Open each file from `supabase/sql/` in Notepad/VS Code, copy all, paste, Run.
 
 ## Rules
 - Run files in order. If a file errors, **stop and send me the exact error text**; do not skip ahead.
-- Files 010, 013, 014, 015 are safe to re-run. After adding any new function later, re-run 013.
+- Files 010, 013, 014, 015, 017 are safe to re-run. After adding any new function later, re-run 013.
 - Do not edit tables by hand in the Table Editor (it bypasses the workflow rules).
 
 ## Recovery

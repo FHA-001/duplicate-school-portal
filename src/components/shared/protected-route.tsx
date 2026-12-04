@@ -1,70 +1,36 @@
-import { useEffect, useState } from 'react';
+import { ReactNode, useEffect } from 'react';
 import { useLocation } from 'wouter';
-import { supabase } from '@/lib/supabaseClient';
-import { LoadingScreen } from './loading-screen';
 import { toast } from 'sonner';
-import { ADMIN_SESSION_KEY, setAdminSessionTimestamp } from '@/lib/portal-auth';
+import { LoadingScreen } from './loading-screen';
+import { useAuth } from '@/hooks/use-auth';
+import { AppRole, roleHome } from '@/lib/auth';
 
-const ADMIN_SESSION_TIMEOUT_MINUTES = 30;
+/** Single access guard for every logged-in page. Server-side RLS is the real protection; this controls navigation. */
+export function RequireRole({ roles, children }: { roles: AppRole[]; children: ReactNode }) {
+  const { loading, session, identity, signOut } = useAuth();
+  const [location, setLocation] = useLocation();
 
-export function ProtectedRoute({ children, requiredRole = 'admin' }: { children: React.ReactNode, requiredRole?: 'admin' | 'teacher' | 'student' | 'parent' }) {
-  const [, setLocation] = useLocation();
-  const [isLoading, setIsLoading] = useState(true);
+  const noProfile = !loading && !!session && !identity;
+  const wrongRole = !!identity?.role && !roles.includes(identity.role);
+  const mustChange = !!identity?.must_change_password;
 
   useEffect(() => {
-    const checkSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+    if (loading) return;
+    if (!session) { setLocation('/login'); return; }
+    if (noProfile) {
+      toast.error('Your account is not active or has no portal profile.');
+      void signOut().then(() => setLocation('/login'));
+      return;
+    }
+    if (mustChange && location !== '/change-password') { setLocation('/change-password'); return; }
+    if (wrongRole && identity?.role) setLocation(roleHome(identity.role));
+  }, [loading, session, noProfile, mustChange, wrongRole, identity?.role, location, setLocation, signOut]);
 
-      if (!session) {
-        setLocation('/login');
-        return;
-      }
-
-      // For admin routes, verify using trusted server-side check
-      if (requiredRole === 'admin') {
-        const { data: isAdmin, error: adminCheckError } = await supabase.rpc('is_admin');
-
-        if (adminCheckError || !isAdmin) {
-          toast.error('Access denied. Admin access required.');
-          setLocation('/login');
-          return;
-        }
-
-        // Check admin session timeout
-        const timestamp = localStorage.getItem(ADMIN_SESSION_KEY);
-        if (timestamp) {
-          const sessionTime = parseInt(timestamp, 10);
-          const currentTime = Date.now();
-          const elapsedMinutes = (currentTime - sessionTime) / (1000 * 60);
-
-          if (elapsedMinutes > ADMIN_SESSION_TIMEOUT_MINUTES) {
-            await supabase.auth.signOut();
-            localStorage.removeItem(ADMIN_SESSION_KEY);
-            toast.error('Your session has expired. Please log in again.');
-            setLocation('/login');
-            return;
-          }
-        }
-
-        // Update timestamp on session access (refreshes timeout window)
-        setAdminSessionTimestamp();
-      }
-
-      setIsLoading(false);
-    };
-
-    checkSession();
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (!session) {
-        setLocation('/login');
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, [setLocation, requiredRole]);
-
-  if (isLoading) return <LoadingScreen />;
-
+  if (loading || !session || !identity || mustChange || wrongRole) return <LoadingScreen />;
   return <>{children}</>;
+}
+
+// Backwards-compatible wrapper used by older pages
+export function ProtectedRoute({ children, requiredRole = 'admin' }: { children: ReactNode; requiredRole?: AppRole }) {
+  return <RequireRole roles={[requiredRole]}>{children}</RequireRole>;
 }

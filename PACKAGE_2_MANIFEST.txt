@@ -1,0 +1,8 @@
+PACKAGE 2 - UPDATE (extract OVER the existing duplicate-school-portal folder; say Yes to replace)
+NEW: src/lib/auth.ts, src/hooks/use-auth.tsx, src/hooks/use-branding.ts,
+     supabase/functions/create-user/index.ts, supabase/functions/reset-password/index.ts, supabase/functions/set-user-active/index.ts,
+     docs/EDGE_FUNCTIONS_GUIDE.md
+REPLACED: .env.example, src/App.tsx, src/lib/supabaseClient.ts, src/lib/portal-auth.ts,
+     src/components/shared/{tis-logo,protected-route,custom-session-guard,dashboard-layout}.tsx,
+     src/pages/auth/{login,change-password}.tsx, src/pages/admin/settings.tsx, docs/DECISIONS.md, docs/PROJECT_CHANGELOG.md
+UNTOUCHED: everything else (all other pages, SQL files, your local .env, node_modules)

@@ -7,6 +7,7 @@ import { ScrollToTop } from '@/components/shared/scroll-to-top';
 import { useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { setQueryClient } from '@/lib/portal-auth';
+import { AuthProvider } from '@/hooks/use-auth';
 
 
 // Pages
@@ -28,13 +29,11 @@ import NotFound from '@/pages/not-found';
 // Admin
 import AdminDashboard from '@/pages/admin/dashboard';
 import AdminStudents from '@/pages/admin/students';
-import AdminStudentDirectory from '@/pages/admin/student-directory';
 import AdminTeachers from '@/pages/admin/teachers';
 import AdminParents from '@/pages/admin/parents';
 import AdminClasses from '@/pages/admin/classes';
 import AdminSubjects from '@/pages/admin/subjects';
 import AdminClassSubjects from '@/pages/admin/class-subjects';
-import AdminGradeManagement from '@/pages/admin/grade-management';
 import AdminGrades from '@/pages/admin/grades';
 import AdminReports from '@/pages/admin/reports';
 import AdminSchoolFees from '@/pages/admin/school-fees';
@@ -93,13 +92,13 @@ function Router() {
       {/* Admin Routes */}
       <Route path="/admin" component={AdminDashboard} />
       <Route path="/admin/students" component={AdminStudents} />
-      <Route path="/admin/student-directory" component={AdminStudentDirectory} />
+      <Route path="/admin/student-directory" component={AdminStudents} />
       <Route path="/admin/teachers" component={AdminTeachers} />
       <Route path="/admin/parents" component={AdminParents} />
       <Route path="/admin/classes" component={AdminClasses} />
       <Route path="/admin/subjects" component={AdminSubjects} />
       <Route path="/admin/class-subjects" component={AdminClassSubjects} />
-      <Route path="/admin/grade-management" component={AdminGradeManagement} />
+      <Route path="/admin/grade-management" component={AdminGrades} />
       <Route path="/admin/grades" component={AdminGrades} />
       <Route path="/admin/reports" component={AdminReports} />
       <Route path="/admin/school-fees" component={AdminSchoolFees} />
@@ -175,10 +174,12 @@ function App() {
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-            <ScrollToTop />
-            <Router />
-          </WouterRouter>
+          <AuthProvider>
+            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+              <ScrollToTop />
+              <Router />
+            </WouterRouter>
+          </AuthProvider>
           <Toaster position="top-center" richColors />
         </TooltipProvider>
       </QueryClientProvider>

@@ -16,7 +16,7 @@ export function clearQueryCache() {
   }
 }
 
-export type PortalRole = 'admin' | 'teacher' | 'accountant' | 'parent';
+export type PortalRole = 'admin' | 'teacher' | 'accountant' | 'parent' | 'student';
 
 export type PortalIdentity = {
   authenticated?: boolean;
@@ -75,7 +75,7 @@ function friendlyAuthError(message?: string): string {
 }
 
 export async function getPortalIdentity(): Promise<PortalIdentity> {
-  const { data, error } = await supabase.rpc('get_portal_identity');
+  const { data, error } = await supabase.rpc('get_my_identity');
 
   if (error) {
     throw new Error(error.message);

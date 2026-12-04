@@ -1,620 +1,278 @@
-
-import { useState, useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { AlertTriangle, CheckCircle2, Loader2, Save, Send, Undo2 } from 'lucide-react';
 import { DashboardLayout } from '@/components/shared/dashboard-layout';
-import { CustomSessionGuard } from '@/components/shared/custom-session-guard';
+import { ProtectedRoute } from '@/components/shared/protected-route';
 import { PageHeader } from '@/components/shared/page-header';
-import { useTeacherClassSubjects, useAcademicSessions } from '@/hooks/use-academics';
-import { useStudents } from '@/hooks/use-users';
-import { useTeacherGrades, useSaveTeacherGrades } from '@/hooks/use-records';
-import { getGradeLetter, getGradeRemark, computeTotal, getMaxScores } from '@/lib/auth-utils';
-import { validateGradeData } from '@/lib/validation';
+import { SheetStatusBadge } from '@/components/results/status-badge';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Save, Filter, Zap, RefreshCw, FileSpreadsheet } from 'lucide-react';
-import { toast } from 'sonner';
+import { supabase } from '@/lib/supabaseClient';
+import { errorMessage } from '@/lib/edge';
+import { EDITABLE, fmt, gradeFor, SheetStatus, STATUS_LABEL, STATUS_TONE } from '@/lib/results';
+import { termLabel, useGradingBands, useTerms } from '@/hooks/use-school-data';
+import { useAuth } from '@/hooks/use-auth';
+
+type Assignment = { id: string; class_id: string; classes: { name: string; level_id: string; levels: { uses_subject_enrollment: boolean } | null } | null; subjects: { name: string } | null };
+type Sheet = { id: string; status: SheetStatus; rejection_reason: string | null; reopen_reason: string | null; resubmission_count: number };
+type Comp = { id: string; code: string; name: string; max_score: number };
+type Student = { id: string; admission_number: string; profiles: { full_name: string } | null };
+type Entry = { student_id: string; component_id: string; score: number | null; is_exempt: boolean };
+type Edit = { scores: Record<string, string>; exempt?: boolean };
 
 export default function TeacherGrading() {
-  const { data: assignmentsData = [] } = useTeacherClassSubjects();
-  const { data: sessionsData = [] } = useAcademicSessions();
-  const assignments = assignmentsData as any[];
-  const sessions = sessionsData as any[];
-  const activeSession = sessions.find((s: any) => s.is_active);
+  const qc = useQueryClient();
+  const { identity } = useAuth();
+  const { data: terms = [] } = useTerms();
+  const { data: bands = [] } = useGradingBands();
+  const [assignmentId, setAssignmentId] = useState('');
+  const [termId, setTermId] = useState('');
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
+  const [missing, setMissing] = useState<Set<string>>(new Set());
 
-  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>('');
-  const [selectedTerm, setSelectedTerm] = useState<string>('First Term');
+  useEffect(() => { if (!termId && terms.length) setTermId((terms.find((t) => t.is_current) ?? terms[0]).id); }, [terms, termId]);
+  useEffect(() => { setEdits({}); setMissing(new Set()); }, [assignmentId, termId]);
 
-  // Normalize the class-subject identifier returned by secure assignment RPCs.
-  const getAssignmentId = (assignment: any) =>
-    String(assignment?.id ?? assignment?.class_subject_id ?? '');
+  const { data: assignments = [], isLoading: loadingAssign } = useQuery({
+    queryKey: ['my_assignments', identity?.profile_id],
+    enabled: !!identity?.profile_id,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('class_subjects')
+        .select('id, class_id, classes(name, level_id, levels(uses_subject_enrollment)), subjects(name)')
+        .eq('teacher_id', identity!.profile_id!).eq('is_active', true);
+      if (error) throw error;
+      return ((data ?? []) as unknown as Assignment[]).sort((a, b) => (a.classes?.name ?? '').localeCompare(b.classes?.name ?? ''));
+    },
+  });
+  const assignment = assignments.find((a) => a.id === assignmentId);
+  const term = terms.find((t) => t.id === termId);
 
-  // Bulk fill state
-  const [bulkColumn, setBulkColumn] = useState<string>('');
-  const [bulkValue, setBulkValue] = useState<string>('');
+  const sheetKey = ['sheet', assignmentId, termId];
+  const { data: sheet, isLoading: loadingSheet } = useQuery({
+    queryKey: sheetKey, enabled: !!assignmentId && !!termId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('result_sheets').select('id, status, rejection_reason, reopen_reason, resubmission_count')
+        .eq('class_subject_id', assignmentId).eq('term_id', termId).maybeSingle();
+      if (error) throw error;
+      return (data ?? null) as Sheet | null;
+    },
+  });
 
-  const targetAssignment = assignments.find(
-    (a: any) => getAssignmentId(a) === selectedAssignmentId
-  );
-  const selectedClass = targetAssignment?.class_id;
+  const { data: comps = [] } = useQuery({
+    queryKey: ['components', assignment?.classes?.level_id], enabled: !!assignment,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('assessment_components').select('id, code, name, max_score').eq('level_id', assignment!.classes!.level_id).order('sort_order');
+      if (error) throw error;
+      return (data ?? []).map((c: any) => ({ ...c, max_score: Number(c.max_score) })) as Comp[];
+    },
+  });
 
-  const { data: studentsData = [], isLoading: loadingStudents } = useStudents(
-    'teacher',
-    selectedClass
-  );
-  const students = studentsData as any[];
+  const { data: students = [], isLoading: loadingStudents } = useQuery({
+    queryKey: ['grading_students', assignmentId], enabled: !!assignment,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('students').select('id, admission_number, profiles(full_name)')
+        .eq('class_id', assignment!.class_id).eq('lifecycle_status', 'active').order('admission_number');
+      if (error) throw error;
+      let list = (data ?? []) as unknown as Student[];
+      if (assignment!.classes?.levels?.uses_subject_enrollment) {
+        const enr = await supabase.from('student_subject_enrollments').select('student_id').eq('class_subject_id', assignmentId);
+        if (enr.error) throw enr.error;
+        const ids = new Set((enr.data ?? []).map((e: any) => e.student_id));
+        list = list.filter((s) => ids.has(s.id));
+      }
+      return list;
+    },
+  });
 
-  const { data: gradesData = [], isLoading: loadingGrades } = useTeacherGrades(
-    selectedAssignmentId,
-    { term: selectedTerm, session: activeSession?.name }
-  );
-  const grades = gradesData as any[];
+  const { data: entries = [] } = useQuery({
+    queryKey: ['entries', sheet?.id], enabled: !!sheet?.id,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('score_entries').select('student_id, component_id, score, is_exempt').eq('sheet_id', sheet!.id);
+      if (error) throw error;
+      return (data ?? []).map((e: any) => ({ ...e, score: e.score === null ? null : Number(e.score) })) as Entry[];
+    },
+  });
 
-  const saveGrades = useSaveTeacherGrades();
+  const saved = useMemo(() => {
+    const m = new Map<string, Entry>();
+    entries.forEach((e) => m.set(`${e.student_id}:${e.component_id}`, e));
+    return m;
+  }, [entries]);
 
-  // Local editing state
-  const [localGrades, setLocalGrades] = useState<Record<string, any>>({});
+  const canEdit = !!sheet && EDITABLE.includes(sheet.status) && !!term?.results_open;
+  const isExempt = (sid: string) => edits[sid]?.exempt ?? comps.some((c) => saved.get(`${sid}:${c.id}`)?.is_exempt);
+  const cellValue = (sid: string, c: Comp) => {
+    const e = edits[sid]?.scores?.[c.id];
+    if (e !== undefined) return e;
+    const s = saved.get(`${sid}:${c.id}`)?.score;
+    return s === null || s === undefined ? '' : String(s);
+  };
+  const setCell = (sid: string, cid: string, v: string) => setEdits((p) => ({ ...p, [sid]: { ...p[sid], scores: { ...(p[sid]?.scores ?? {}), [cid]: v } } }));
+  const setExempt = (sid: string, v: boolean) => setEdits((p) => ({ ...p, [sid]: { scores: p[sid]?.scores ?? {}, exempt: v } }));
+  const dirty = Object.keys(edits).length > 0;
 
-  // Create stable signatures to detect actual data changes, not just array reference changes.
-  const studentSignature = useMemo(() => {
-    return students
-      .map((s: any) => s.id)
-      .sort()
-      .join(',');
-  }, [students]);
-
-  const gradeSignature = useMemo(() => {
-    return grades
-      .map((g: any) =>
-        JSON.stringify({
-          id: g.id,
-          student_id: g.student_id,
-          test_1: g.test_1,
-          test_2: g.test_2,
-          project_1: g.project_1,
-          assignment_1: g.assignment_1,
-          exam: g.exam
-        })
-      )
-      .sort()
-      .join('|');
-  }, [grades]);
-
-  // Sync server data to local state when actual data changes.
-  useEffect(() => {
-    if (students.length > 0) {
-      const newLocal: Record<string, any> = {};
-
-      students.forEach((student: any) => {
-        const existingGrade = grades.find(
-          (g: any) => g.student_id === student.id
-        );
-
-        newLocal[student.id] = {
-          id: existingGrade?.id,
-          student_id: student.id,
-          test_1: existingGrade?.test_1 ?? '',
-          test_2: existingGrade?.test_2 ?? '',
-          project_1: existingGrade?.project_1 ?? '',
-          assignment_1: existingGrade?.assignment_1 ?? '',
-          exam: existingGrade?.exam ?? ''
-        };
-      });
-
-      setLocalGrades(newLocal);
-    } else {
-      setLocalGrades({});
-    }
-  }, [
-    selectedAssignmentId,
-    selectedTerm,
-    activeSession?.name,
-    studentSignature,
-    gradeSignature
-  ]);
-
-  const handleScoreChange = (
-    studentId: string,
-    field: string,
-    val: string
-  ) => {
-    const numVal = val === '' ? '' : Number(val);
-
-    // Max score validation
-    if (numVal !== '' && targetAssignment?.classes?.tier) {
-      const maxScores = getMaxScores(targetAssignment.classes.tier);
-      const max = maxScores[field as keyof typeof maxScores];
-
-      if (
-        max !== undefined &&
-        (Number(numVal) > max || Number(numVal) < 0)
-      ) {
-        return;
+  const buildPayload = () => {
+    const payload: { student_id: string; component_id: string; score: number | null; is_exempt: boolean }[] = [];
+    for (const sid of Object.keys(edits)) {
+      const ex = isExempt(sid);
+      for (const c of comps) {
+        const raw = ex ? '' : cellValue(sid, c).trim();
+        let score: number | null = null;
+        if (raw !== '') {
+          score = Number(raw);
+          if (!Number.isFinite(score) || score < 0 || score > c.max_score) throw new Error(`${students.find((s) => s.id === sid)?.profiles?.full_name}: ${c.name} must be between 0 and ${c.max_score}.`);
+        }
+        payload.push({ student_id: sid, component_id: c.id, score, is_exempt: ex });
       }
     }
+    return payload;
+  };
 
-    setLocalGrades(prev => ({
-      ...prev,
-      [studentId]: {
-        ...prev[studentId],
-        [field]: numVal
+  const refresh = () => { qc.invalidateQueries({ queryKey: sheetKey }); qc.invalidateQueries({ queryKey: ['entries'] }); };
+
+  const open = useMutation({
+    mutationFn: async () => { const { error } = await supabase.rpc('get_or_create_result_sheet', { p_class_subject: assignmentId, p_term: termId }); if (error) throw error; },
+    onSuccess: refresh, onError: (e) => toast.error(errorMessage(e)),
+  });
+  const saveDraft = useMutation({
+    mutationFn: async () => {
+      const payload = buildPayload();
+      if (!payload.length) return 0;
+      const { error } = await supabase.rpc('save_scores', { p_sheet: sheet!.id, p_entries: payload });
+      if (error) throw error;
+      return payload.length;
+    },
+    onSuccess: (n) => { if (n) toast.success('Draft saved.'); setEdits({}); refresh(); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const submit = useMutation({
+    mutationFn: async () => {
+      if (dirty) {
+        const payload = buildPayload();
+        const { error } = await supabase.rpc('save_scores', { p_sheet: sheet!.id, p_entries: payload });
+        if (error) throw error;
+        setEdits({});
       }
-    }));
+      const { data, error } = await supabase.rpc('submit_sheet', { p_sheet: sheet!.id });
+      if (error) throw error;
+      return data as { ok: boolean; error?: string; missing_count?: number; missing_sample?: { student_id: string; component_id: string }[] };
+    },
+    onSuccess: (r) => {
+      refresh();
+      if (r.ok) { setMissing(new Set()); toast.success('Results submitted for review.'); return; }
+      if (r.error === 'no_students') { toast.error('There are no students on this sheet.'); return; }
+      setMissing(new Set((r.missing_sample ?? []).map((m) => `${m.student_id}:${m.component_id}`)));
+      toast.error(`${r.missing_count} score(s) are missing. Fill them (or mark the student absent) and submit again.`);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const recall = useMutation({
+    mutationFn: async () => { const { error } = await supabase.rpc('recall_sheet', { p_sheet: sheet!.id }); if (error) throw error; },
+    onSuccess: () => { toast.success('Recalled. You can edit again.'); refresh(); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const rowTotal = (sid: string): number | null => {
+    if (isExempt(sid)) return null;
+    let t = 0;
+    for (const c of comps) { const v = cellValue(sid, c).trim(); if (v === '' || !Number.isFinite(Number(v))) return null; t += Number(v); }
+    return t;
   };
-
-  const handleBulkFill = () => {
-    if (!bulkColumn || bulkValue === '') {
-      toast.error('Select a column and enter a valid score');
-      return;
-    }
-
-    const numVal = Number(bulkValue);
-
-    if (targetAssignment?.classes?.tier) {
-      const maxScores = getMaxScores(targetAssignment.classes.tier);
-      const max = maxScores[bulkColumn as keyof typeof maxScores];
-
-      if (max !== undefined && (numVal > max || numVal < 0)) {
-        toast.error(`Max score for this column is ${max}`);
-        return;
-      }
-    }
-
-    setLocalGrades(prev => {
-      const next = { ...prev };
-
-      Object.keys(next).forEach(studentId => {
-        next[studentId] = {
-          ...next[studentId],
-          [bulkColumn]: numVal
-        };
-      });
-
-      return next;
-    });
-
-    setBulkValue('');
-    toast.success(`Filled ${bulkColumn} with ${numVal} for all students`);
-  };
-
-  const handleClearAll = () => {
-    if (
-      confirm(
-        'Are you sure you want to clear all currently entered scores? This will not delete saved grades until you click Save.'
-      )
-    ) {
-      setLocalGrades(prev => {
-        const next = { ...prev };
-
-        Object.keys(next).forEach(studentId => {
-          next[studentId] = {
-            ...next[studentId],
-            test_1: '',
-            test_2: '',
-            project_1: '',
-            assignment_1: '',
-            exam: ''
-          };
-        });
-
-        return next;
-      });
-    }
-  };
-
-  const handleSaveAll = async () => {
-    if (
-      !selectedAssignmentId ||
-      !selectedTerm ||
-      Object.keys(localGrades).length === 0
-    ) {
-      return;
-    }
-
-    // Validate all grade entries.
-    for (const gradeData of Object.values(localGrades)) {
-      const validation = validateGradeData(gradeData);
-
-      if (!validation.valid) {
-        toast.error(
-          `Invalid grade data for student: ${validation.errors.join(', ')}`
-        );
-        return;
-      }
-    }
-
-    // Prepare all student grades for saving.
-    const payload = Object.values(localGrades).map(localData => {
-      const scores = {
-        test_1: localData.test_1 === '' ? null : Number(localData.test_1),
-        test_2: localData.test_2 === '' ? null : Number(localData.test_2),
-        project_1: localData.project_1 === '' ? null : Number(localData.project_1),
-        assignment_1: localData.assignment_1 === '' ? null : Number(localData.assignment_1),
-        exam: localData.exam === '' ? null : Number(localData.exam)
-      };
-
-      const total = computeTotal(scores);
-
-      // Only assign grade letter if there's at least one score entered.
-      const hasAnyScore = Object.values(scores).some(v => v !== null);
-      const grade_letter = hasAnyScore ? getGradeLetter(total) : null;
-      const remark = grade_letter ? getGradeRemark(grade_letter) : null;
-
-      const record: any = {
-        student_id: localData.student_id,
-        class_subject_id: selectedAssignmentId,
-        term: selectedTerm,
-        session: activeSession?.name || '2024/2025',
-        ...scores,
-        total: hasAnyScore ? total : null,
-        grade_letter,
-        remark
-      };
-
-      if (localData.id) {
-        record.id = localData.id;
-      }
-
-      return record;
-    });
-
-    await saveGrades.mutateAsync(payload);
-  };
-
-  const getBadgeColor = (letter: string | null) => {
-    if (!letter) return 'bg-muted text-muted-foreground';
-    if (letter.startsWith('A')) return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400';
-    if (letter.startsWith('B')) return 'bg-navy-100 text-navy-700 dark:bg-navy-900/40 dark:text-navy-400';
-    if (letter.startsWith('C') || letter.startsWith('D') || letter.startsWith('E')) return 'bg-gold-100 text-gold-700 dark:bg-gold-900/40 dark:text-gold-400';
-    if (letter.startsWith('F')) return 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400';
-
-    return 'bg-muted text-muted-foreground';
-  };
-
-  const exportToCSV = () => {
-    if (!students.length || !grades.length) {
-      toast.error('No data to export');
-      return;
-    }
-
-    const headers = [
-      'Student Name',
-      'Admission Number',
-      'Test 1',
-      'Test 2',
-      'Project 1',
-      'Assignment 1',
-      'Exam',
-      'Total',
-      'Grade',
-      'Remark'
-    ];
-
-    const csvData = students.map((student: any) => {
-      const grade = grades.find((g: any) => g.student_id === student.id);
-
-      return [
-        student.full_name,
-        student.admission_number,
-        grade?.test_1 || '',
-        grade?.test_2 || '',
-        grade?.project_1 || '',
-        grade?.assignment_1 || '',
-        grade?.exam || '',
-        grade?.total || '',
-        grade?.grade_letter || '',
-        grade?.remark || ''
-      ].join(',');
-    });
-
-    const csvContent = [headers.join(','), ...csvData].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-
-    a.href = url;
-    a.download = `grades_${targetAssignment?.classes?.name}_${targetAssignment?.subjects?.name}_${selectedTerm}.csv`;
-    a.click();
-
-    URL.revokeObjectURL(url);
-    toast.success('Grades exported successfully');
-  };
-
-  const maxScores = targetAssignment?.classes?.tier
-    ? getMaxScores(targetAssignment.classes.tier)
-    : null;
+  const busy = saveDraft.isPending || submit.isPending || recall.isPending;
 
   return (
-    <CustomSessionGuard role="teacher">
+    <ProtectedRoute requiredRole="teacher">
       <DashboardLayout role="teacher">
-        <PageHeader title="Input Grades" />
-
-        <div className="bg-card rounded-xl border border-border shadow-sm mb-6 p-4">
-          <div className="flex flex-col md:flex-row gap-4 items-end">
-            <div className="space-y-2 w-full md:w-64">
-              <Label>Class & Subject</Label>
-
-              <select
-                value={selectedAssignmentId}
-                onChange={(e) => setSelectedAssignmentId(e.target.value)}
-                className="w-full h-10 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                <option value="">Select Assignment</option>
-
-                {assignments.map((a: any) => {
-                  const assignmentId = getAssignmentId(a);
-
-                  if (!assignmentId) return null;
-
-                  return (
-                    <option key={assignmentId} value={assignmentId}>
-                      {a.classes?.name} - {a.subjects?.name}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-
-            <div className="space-y-2 w-full md:w-48">
-              <Label>Term</Label>
-
-              <Select value={selectedTerm} onValueChange={setSelectedTerm}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select Term" />
-                </SelectTrigger>
-
-                <SelectContent>
-                  <SelectItem value="First Term">First Term</SelectItem>
-                  <SelectItem value="Second Term">Second Term</SelectItem>
-                  <SelectItem value="Third Term">Third Term</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+        <PageHeader title="Grading" subtitle="Enter scores, save drafts and submit for the principal's review" />
+        <div className="grid gap-4 sm:grid-cols-2 max-w-2xl mb-6">
+          <div className="space-y-2"><Label>Class and subject</Label>
+            <Select value={assignmentId} onValueChange={setAssignmentId}>
+              <SelectTrigger><SelectValue placeholder={loadingAssign ? 'Loading...' : assignments.length ? 'Choose class / subject' : 'No assignments yet'} /></SelectTrigger>
+              <SelectContent>{assignments.map((a) => <SelectItem key={a.id} value={a.id}>{a.classes?.name} - {a.subjects?.name}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2"><Label>Term</Label>
+            <Select value={termId} onValueChange={setTermId}>
+              <SelectTrigger><SelectValue placeholder="Choose term" /></SelectTrigger>
+              <SelectContent>{terms.map((t) => <SelectItem key={t.id} value={t.id}>{termLabel(t)}{t.is_current ? ' (current)' : ''}</SelectItem>)}</SelectContent>
+            </Select>
           </div>
         </div>
+        {!loadingAssign && assignments.length === 0 && <p className="text-sm text-muted-foreground">You have no class/subject assignments yet. Ask the administrator to assign you.</p>}
 
-        {!selectedAssignmentId ? (
-          <div className="h-64 flex flex-col items-center justify-center border border-dashed rounded-xl bg-muted/30">
-            <Filter className="w-8 h-8 text-muted-foreground mb-3" />
-            <p className="text-muted-foreground">
-              Select a class and subject to input grades.
-            </p>
-          </div>
-        ) : loadingStudents || loadingGrades ? (
-          <div className="h-64 flex items-center justify-center border border-border rounded-xl bg-card">
-            <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
-          </div>
-        ) : students.length === 0 ? (
-          <div className="h-64 flex flex-col items-center justify-center border border-dashed rounded-xl bg-muted/30">
-            <p className="text-muted-foreground">
-              No students enrolled in this class.
-            </p>
-          </div>
+        {assignment && term && (loadingSheet ? <Loader2 className="w-5 h-5 animate-spin" /> : !sheet ? (
+          <Card><CardContent className="p-6 space-y-3">
+            {term.results_open
+              ? <><p className="text-sm">No result sheet has been started for {assignment.classes?.name} - {assignment.subjects?.name} in this term.</p>
+                  <Button onClick={() => open.mutate()} disabled={open.isPending}>{open.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Start result sheet</Button></>
+              : <p className="text-sm text-muted-foreground">Result entry is closed for this term and no sheet was started.</p>}
+          </CardContent></Card>
         ) : (
           <div className="space-y-4">
-            {/* Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-muted/30 rounded-xl border border-border">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm font-medium mr-2">Bulk Fill:</span>
-
-                <Select value={bulkColumn} onValueChange={setBulkColumn}>
-                  <SelectTrigger className="w-[140px] h-9 bg-background">
-                    <SelectValue placeholder="Select Col" />
-                  </SelectTrigger>
-
-                  <SelectContent>
-                    <SelectItem value="test_1">Test 1 (Max {maxScores?.test_1})</SelectItem>
-                    <SelectItem value="test_2">Test 2 (Max {maxScores?.test_2})</SelectItem>
-                    <SelectItem value="project_1">Project (Max {maxScores?.project_1})</SelectItem>
-                    <SelectItem value="assignment_1">Assign. (Max {maxScores?.assignment_1})</SelectItem>
-                    <SelectItem value="exam">Exam (Max {maxScores?.exam})</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <Input
-                  type="number"
-                  placeholder="Score"
-                  className="w-20 h-9 bg-background"
-                  value={bulkValue}
-                  onChange={(e) => setBulkValue(e.target.value)}
-                />
-
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="h-9"
-                  onClick={handleBulkFill}
-                >
-                  <Zap className="w-4 h-4 mr-2" />
-                  Fill
-                </Button>
-
-                <div className="w-px h-6 bg-border mx-2" />
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-9 text-red-600 hover:text-red-700 hover:bg-red-50"
-                  onClick={handleClearAll}
-                >
-                  <RefreshCw className="w-4 h-4 mr-2" />
-                  Clear All
-                </Button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Button
-                  onClick={exportToCSV}
-                  variant="outline"
-                  size="sm"
-                  className="h-9"
-                >
-                  <FileSpreadsheet className="w-4 h-4 mr-2" />
-                  Export CSV
-                </Button>
-
-                <Button
-                  onClick={handleSaveAll}
-                  disabled={saveGrades.isPending}
-                  className="bg-navy-700 hover:bg-navy-800 text-white shadow-sm"
-                >
-                  {saveGrades.isPending ? (
-                    <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                  ) : (
-                    <Save className="w-4 h-4 mr-2" />
-                  )}
-                  Save All Grades
-                </Button>
-              </div>
+            <div className={`rounded-lg border p-3 text-sm flex flex-wrap items-center gap-3 ${STATUS_TONE[sheet.status]}`}>
+              <SheetStatusBadge status={sheet.status} /><span>{STATUS_LABEL[sheet.status]}</span>
+              {sheet.status === 'rejected' && sheet.rejection_reason && <span className="font-medium">Reason: {sheet.rejection_reason}</span>}
+              {sheet.status === 'reopened' && sheet.reopen_reason && <span className="font-medium">Reason: {sheet.reopen_reason}</span>}
+              {!term.results_open && <span className="flex items-center gap-1"><AlertTriangle className="w-4 h-4" />Result entry is closed for this term.</span>}
+              {sheet.status === 'submitted' && <span>Waiting for the principal. You can recall it to edit.</span>}
+              {sheet.status === 'approved' && <span>Approved. Contact the administrator if a correction is needed.</span>}
+              {sheet.status === 'published' && <span><CheckCircle2 className="w-4 h-4 inline mr-1" />Visible to students and parents.</span>}
             </div>
 
-            <div className="bg-card rounded-xl border border-border shadow-sm overflow-x-auto">
-              <Table className="w-full min-w-[800px]">
-                <TableHeader className="bg-muted/50">
-                  <TableRow>
-                    <TableHead className="w-[200px] sticky left-0 bg-muted/50 z-20 shadow-[1px_0_0_0_var(--color-border)]">
-                      Student Name
-                    </TableHead>
+            <Card><CardContent className="p-0 overflow-x-auto">
+              {loadingStudents ? <div className="p-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin" /></div>
+                : students.length === 0 ? <p className="p-6 text-sm text-muted-foreground">No active students in this class{assignment.classes?.levels?.uses_subject_enrollment ? ' have chosen this subject' : ''}.</p>
+                : (
+                  <Table>
+                    <TableHeader><TableRow>
+                      <TableHead className="min-w-48">Student</TableHead>
+                      {comps.map((c) => <TableHead key={c.id} className="text-center">{c.name}<div className="text-xs font-normal text-muted-foreground">/{fmt(c.max_score)}</div></TableHead>)}
+                      <TableHead className="text-center">Absent</TableHead><TableHead className="text-center">Total</TableHead><TableHead className="text-center">Grade</TableHead>
+                    </TableRow></TableHeader>
+                    <TableBody>
+                      {students.map((s) => {
+                        const ex = isExempt(s.id); const total = rowTotal(s.id); const band = total === null ? null : gradeFor(total, bands);
+                        return (
+                          <TableRow key={s.id}>
+                            <TableCell><div className="font-medium">{s.profiles?.full_name}</div><div className="text-xs font-mono text-muted-foreground">{s.admission_number}</div></TableCell>
+                            {comps.map((c) => {
+                              const bad = missing.has(`${s.id}:${c.id}`);
+                              return (
+                                <TableCell key={c.id} className="text-center">
+                                  <Input inputMode="decimal" className={`w-20 mx-auto text-center ${bad ? 'border-destructive ring-1 ring-destructive' : ''}`} aria-label={`${s.profiles?.full_name} ${c.name}`}
+                                    value={ex ? '' : cellValue(s.id, c)} disabled={!canEdit || ex || busy} placeholder={ex ? '-' : ''}
+                                    onChange={(e) => setCell(s.id, c.id, e.target.value)} />
+                                </TableCell>
+                              );
+                            })}
+                            <TableCell className="text-center"><input type="checkbox" aria-label={`${s.profiles?.full_name} absent or exempt`} checked={ex} disabled={!canEdit || busy} onChange={(e) => setExempt(s.id, e.target.checked)} /></TableCell>
+                            <TableCell className="text-center font-medium">{total === null ? '-' : fmt(total)}</TableCell>
+                            <TableCell className="text-center">{band ? <span title={band.remark}>{band.letter}</span> : '-'}</TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                )}
+            </CardContent></Card>
 
-                    <TableHead className="text-center">
-                      <div className="flex flex-col items-center">
-                        <span>Test 1</span>
-                        <span className="text-xs text-muted-foreground font-normal">
-                          Max {maxScores?.test_1}
-                        </span>
-                      </div>
-                    </TableHead>
-
-                    <TableHead className="text-center">
-                      <div className="flex flex-col items-center">
-                        <span>Test 2</span>
-                        <span className="text-xs text-muted-foreground font-normal">
-                          Max {maxScores?.test_2}
-                        </span>
-                      </div>
-                    </TableHead>
-
-                    <TableHead className="text-center">
-                      <div className="flex flex-col items-center">
-                        <span>Project</span>
-                        <span className="text-xs text-muted-foreground font-normal">
-                          Max {maxScores?.project_1}
-                        </span>
-                      </div>
-                    </TableHead>
-
-                    <TableHead className="text-center">
-                      <div className="flex flex-col items-center">
-                        <span>Assgn.</span>
-                        <span className="text-xs text-muted-foreground font-normal">
-                          Max {maxScores?.assignment_1}
-                        </span>
-                      </div>
-                    </TableHead>
-
-                    <TableHead className="text-center">
-                      <div className="flex flex-col items-center">
-                        <span>Exam</span>
-                        <span className="text-xs text-muted-foreground font-normal">
-                          Max {maxScores?.exam}
-                        </span>
-                      </div>
-                    </TableHead>
-
-                    <TableHead className="text-center w-[80px]">Total</TableHead>
-                    <TableHead className="text-center w-[80px]">Grade</TableHead>
-                  </TableRow>
-                </TableHeader>
-
-                <TableBody>
-                  {students.map((student: any) => {
-                    const localData = localGrades[student.id] || {};
-
-                    // Live computation for UI feedback.
-                    const scores = {
-                      test_1: localData.test_1 === '' ? null : Number(localData.test_1),
-                      test_2: localData.test_2 === '' ? null : Number(localData.test_2),
-                      project_1: localData.project_1 === '' ? null : Number(localData.project_1),
-                      assignment_1: localData.assignment_1 === '' ? null : Number(localData.assignment_1),
-                      exam: localData.exam === '' ? null : Number(localData.exam)
-                    };
-
-                    const hasAnyScore = Object.values(scores).some(v => v !== null);
-                    const total = computeTotal(scores);
-                    const gradeLetter = hasAnyScore ? getGradeLetter(total) : null;
-
-                    return (
-                      <TableRow key={student.id} className="group">
-                        <TableCell className="font-medium sticky left-0 bg-card group-hover:bg-muted/50 z-10 shadow-[1px_0_0_0_var(--color-border)]">
-                          {student.full_name}
-                        </TableCell>
-
-                        <TableCell>
-                          <Input
-                            type="number"
-                            className="h-9 w-20 mx-auto text-center"
-                            value={localData.test_1 ?? ''}
-                            onChange={e => handleScoreChange(student.id, 'test_1', e.target.value)}
-                          />
-                        </TableCell>
-
-                        <TableCell>
-                          <Input
-                            type="number"
-                            className="h-9 w-20 mx-auto text-center"
-                            value={localData.test_2 ?? ''}
-                            onChange={e => handleScoreChange(student.id, 'test_2', e.target.value)}
-                          />
-                        </TableCell>
-
-                        <TableCell>
-                          <Input
-                            type="number"
-                            className="h-9 w-20 mx-auto text-center"
-                            value={localData.project_1 ?? ''}
-                            onChange={e => handleScoreChange(student.id, 'project_1', e.target.value)}
-                          />
-                        </TableCell>
-
-                        <TableCell>
-                          <Input
-                            type="number"
-                            className="h-9 w-20 mx-auto text-center"
-                            value={localData.assignment_1 ?? ''}
-                            onChange={e => handleScoreChange(student.id, 'assignment_1', e.target.value)}
-                          />
-                        </TableCell>
-
-                        <TableCell>
-                          <Input
-                            type="number"
-                            className="h-9 w-20 mx-auto text-center border-primary/30 focus-visible:ring-primary/50"
-                            value={localData.exam ?? ''}
-                            onChange={e => handleScoreChange(student.id, 'exam', e.target.value)}
-                          />
-                        </TableCell>
-
-                        <TableCell className="text-center">
-                          <span className="font-bold text-navy-700 dark:text-navy-300">
-                            {hasAnyScore ? total : '-'}
-                          </span>
-                        </TableCell>
-
-                        <TableCell className="text-center">
-                          <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-bold text-sm ${getBadgeColor(gradeLetter)}`}>
-                            {gradeLetter || '-'}
-                          </span>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+            <div className="flex flex-wrap gap-2">
+              {canEdit && <>
+                <Button variant="outline" onClick={() => saveDraft.mutate()} disabled={!dirty || busy}>{saveDraft.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}Save draft</Button>
+                <Button onClick={() => { if (confirm('Submit these results for review? You will not be able to edit them unless you recall or the principal rejects them.')) submit.mutate(); }} disabled={busy || students.length === 0}>
+                  {submit.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}Submit for review</Button>
+              </>}
+              {sheet.status === 'submitted' && <Button variant="outline" onClick={() => recall.mutate()} disabled={busy}><Undo2 className="w-4 h-4 mr-2" />Recall to edit</Button>}
+              {dirty && canEdit && <span className="text-sm text-amber-700 self-center">You have unsaved changes.</span>}
             </div>
           </div>
-        )}
+        ))}
       </DashboardLayout>
-    </CustomSessionGuard>
+    </ProtectedRoute>
   );
 }

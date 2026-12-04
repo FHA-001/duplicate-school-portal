@@ -4,3 +4,30 @@
 - Tested locally (PostgreSQL 16 with a Supabase stub, NOT real Supabase): SQL 001-016, 901 verification, 900 security tests (all pass), re-run of 010/013/014/015.
 - Verified: `npm run build` succeeds. `tsc --noEmit` reports 37 errors that exist identically in the reference code (not introduced here); to be cleaned in Phase 3.
 - NOT done yet: Edge Functions (create user, reset password, activate/deactivate), frontend reconnection, Settings page, force-password-change wiring, Vercel deployment.
+
+## Package 2 (2026-12-02)
+- Implemented: new auth layer (Supabase Auth for all roles incl. students), AuthProvider, single RequireRole guard (old ProtectedRoute/CustomSessionGuard now wrap it), new Login page (school name, logo, background from database), forced Change Password page, dashboard layout wired to new auth + notifications table, branding hook, publishable-key support, Admin Settings page (school details, logo, login background, assessment structure per level, academic calendar).
+- Implemented + type-checked only: Edge Functions create-user, reset-password, set-user-active (NOT deployed/tested yet).
+- Verified: `npm run build` succeeds; no TypeScript errors in new/changed files.
+- NOT done: all other pages still use the old data layer and will not show data until Phase 3 packages reconnect them.
+
+## Package 3 (2026-12-02)
+- Changed: Edge Functions now generate a unique random temporary password for every created/reset account (returned once, never stored); DEFAULT_PASSWORD secret removed.
+- Implemented: one-time temporary password dialog (copy/print); admin pages rewritten on the new backend: Classes, Subjects, Class-Subject Assignments (teacher per subject), Students (search, filter, add, edit, lifecycle status, reset password, enable/disable), Teachers & Staff (teacher/accountant accounts), Parents (create, link/unlink children); Teacher > Students (own classes only, add student). Student Directory merged into Students.
+- Verified: `npm run build` succeeds; no TypeScript errors in new/changed files. NOT tested against the live project yet.
+- NOT done: accountant 'add student' screen (function already allows it), SSS subject-enrollment page, grading/result workflow pages, finance pages, homework/lesson plans/announcements/newsletters, dashboards.
+
+## Package 3B (2026-12-03)
+- Fixed/hardened: Edge Functions now pick the first secret key that can really read the database (APP_SECRET_KEY, SUPABASE_SECRET_KEYS, legacy), and return a clear reason code instead of a bare 'Not authenticated'. The browser now sends the signed-in user's own token explicitly.
+- NOT verified on the live project (cannot run Supabase Edge Functions here); type-checked only.
+
+## Package 3C (2026-12-03)
+- Fixed: new SQL 017 grants the server-side role (service_role) table access; newer Supabase projects do not do this automatically, which made every Edge Function fail with `server_key`. Reproduced and fixed on the local test database; security tests still pass.
+- Improved: Edge Function errors now include the real database error text after 'Detail:'.
+- Added a check for this to tests/901_verify_installation.sql.
+
+## Package 4 (2026-12-03) - result workflow screens
+- Implemented: Teacher > Grading (class/subject + term, score grid, absent marker, live totals/grades, save draft, submit with missing-score highlighting, recall); Admin > Result Review (counts per status, view scores + history, approve, reject with reason, reopen with reason, unpublish, publish per class for a term); shared published-results view used by Student > Results and Parent > Children's Results (per child, per term). Old Grade Management page removed; nav shows 'Result Review'.
+- Verified here: build succeeds; no TypeScript errors in these files (remaining 17 errors are in older, not-yet-reconnected pages). The database rules behind the workflow were already covered by the 900 security tests.
+- NOT verified on the live project yet - follow docs/TEST_GRADING_FLOW.md.
+- NOT done: report card PDF, admin dashboard 'pending review' widget, class positions, notifications screen details.

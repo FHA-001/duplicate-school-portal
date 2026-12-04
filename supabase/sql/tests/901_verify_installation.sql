@@ -41,4 +41,6 @@ select 'storage buckets exist (3)', (select count(*) from storage.buckets where 
 union all
 select 'payment-proofs bucket is private', (select not public from storage.buckets where id = 'payment-proofs'), ''
 union all
-select 'school_settings row exists', (select count(*) from public.school_settings) = 1, '';
+select 'school_settings row exists', (select count(*) from public.school_settings) = 1, ''
+union all
+select 'service_role can use tables (needed by Edge Functions)', has_table_privilege('service_role', 'public.profiles', 'SELECT') and has_table_privilege('service_role', 'public.audit_log', 'INSERT'), 'run 017 if false';
