@@ -1,93 +1,38 @@
+import { Link } from 'wouter';
+import { Award, Banknote, Loader2 } from 'lucide-react';
 import { DashboardLayout } from '@/components/shared/dashboard-layout';
 import { CustomSessionGuard } from '@/components/shared/custom-session-guard';
 import { PageHeader } from '@/components/shared/page-header';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { useParentChildren } from '@/hooks/use-parents';
-import { Users, UserCheck, Loader2 } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { useMyChildren } from '@/hooks/use-my-children';
+import { errorMessage } from '@/lib/edge';
 
 export default function ParentChildren() {
-  const { data: children = [], isLoading } = useParentChildren();
-
+  const { data: children = [], isLoading, error } = useMyChildren();
   return (
     <CustomSessionGuard role="parent">
       <DashboardLayout role="parent">
-        <PageHeader
-          title="My Children"
-          subtitle="View and manage your children's academic information"
-        />
-
-        <Card className="card-premium border-border">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <UserCheck className="w-5 h-5" />
-              Linked Children
-            </CardTitle>
-            <CardDescription>
-              Students linked to your parent account
-            </CardDescription>
-          </CardHeader>
-
-          <CardContent>
-            {isLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : children.length === 0 ? (
-              <div className="text-center py-12">
-                <div className="icon-premium mx-auto mb-4">
-                  <Users className="w-6 h-6 text-navy-600" />
-                </div>
-                <h3 className="text-lg font-medium mb-2">No children linked yet</h3>
-                <p className="text-muted-foreground">
-                  Contact the school administration to link your children to your account.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {children.map((assignment: any) => (
-                  <div
-                    key={assignment.id}
-                    className="card-premium border border-border rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-card to-muted/30"
-                  >
-                    {assignment.students ? (
-                      <>
-                        <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-3">
-                          <h3 className="text-lg font-semibold break-words">
-                            {assignment.students.full_name}
-                          </h3>
-
-                          <div className="text-xs px-2.5 py-1 rounded-full bg-muted font-medium break-all">
-                            {assignment.students.admission_number}
-                          </div>
-
-                          {assignment.is_primary && (
-                            <div className="text-xs px-2.5 py-1 rounded-full bg-navy-50 text-navy-600 font-medium">
-                              Primary Contact
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:gap-4 text-sm text-muted-foreground">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-medium">Class:</span>
-                            <span>{assignment.students.classes?.name || '-'}</span>
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-medium">Relationship:</span>
-                            <span>{assignment.relationship || 'Parent'}</span>
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="text-muted-foreground">Student data not available</div>
-                    )}
+        <PageHeader title="My Children" subtitle="Children linked to your account" />
+        {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : error ? <p className="text-sm text-destructive">{errorMessage(error)}</p>
+          : children.length === 0 ? <p className="text-sm text-muted-foreground">No children are linked to your account yet. Please contact the school.</p> : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {children.map((c) => (
+                <Card key={c.id}><CardContent className="p-5 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div><div className="text-lg font-semibold">{c.profiles?.full_name}</div>
+                      <div className="text-sm text-muted-foreground">Admission no. <span className="font-mono">{c.admission_number}</span></div></div>
+                    <Badge variant="secondary" className="capitalize">{c.lifecycle_status}</Badge>
                   </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                  <div className="text-sm">Class: <b>{c.classes?.name ?? 'Not assigned'}</b></div>
+                  <div className="flex flex-wrap gap-2">
+                    <Link href="/parent/grades"><Button size="sm" variant="outline"><Award className="w-4 h-4 mr-2" />Results</Button></Link>
+                    <Link href="/parent/fees"><Button size="sm" variant="outline"><Banknote className="w-4 h-4 mr-2" />Fees</Button></Link>
+                  </div>
+                </CardContent></Card>
+              ))}
+            </div>)}
       </DashboardLayout>
     </CustomSessionGuard>
   );

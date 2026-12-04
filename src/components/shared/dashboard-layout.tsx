@@ -1,6 +1,7 @@
 import { ReactNode, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+  Wallet,
   LayoutDashboard,
   GraduationCap,
   Users,
@@ -169,6 +170,8 @@ const parentNavSections: NavSection[] = [
     title: 'My Children',
     items: [
       { label: 'My Children', path: '/parent/children', icon: GraduationCap },
+      { label: 'Results', path: '/parent/grades', icon: Award },
+      { label: 'School Fees', path: '/parent/fees', icon: Wallet },
       { label: 'Payment Submissions', path: '/parent/payment-submissions', icon: Banknote },
       { label: 'Payment History', path: '/parent/payment-history', icon: FileText },
     ]

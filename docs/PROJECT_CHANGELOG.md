@@ -31,3 +31,9 @@
 - Verified here: build succeeds; no TypeScript errors in these files (remaining 17 errors are in older, not-yet-reconnected pages). The database rules behind the workflow were already covered by the 900 security tests.
 - NOT verified on the live project yet - follow docs/TEST_GRADING_FLOW.md.
 - NOT done: report card PDF, admin dashboard 'pending review' widget, class positions, notifications screen details.
+
+## Package 5 (2026-12-04) - parent, student and finance screens + Vercel fix
+- Cause of the parent/student 'hit and miss': several pages were still the OLD reference pages calling database functions that do not exist in the new backend (so they showed 0). Rewritten on the new backend: Parent Dashboard, My Children, School Fees (child + term selector, fee breakdown, balance, bank details, receipts), Payment Submissions (upload proof, status, remarks), Payment History; Student Dashboard (class, subjects offered, current-term average); Accountant Payment Review (view proof, approve with receipt, reject with reason) and Fee Configuration (class fees, bank accounts). Parent menu now has Results and School Fees.
+- Vercel: vercel.json now sets outputDirectory to dist/public (the build output folder), plus basic security headers. See docs/DEPLOYMENT_GUIDE.md.
+- Verified here: build succeeds and dist/public/index.html is produced; no TypeScript errors in the new files. NOT tested against the live project yet.
+- Still on old pages (will look empty/hit-and-miss until reconnected): Announcements, Newsletters and Homework (all roles), Lesson planning, Teacher dashboard/classes, Admin dashboard/reports/school fees/enrollments, Accountant dashboard/classes/financial reports, Student enrollments (SSS).

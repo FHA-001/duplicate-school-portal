@@ -1,0 +1,3 @@
+PACKAGE 5 - PARENT/STUDENT/FINANCE SCREENS + VERCEL FIX (extract OVER the project folder; choose Replace)
+No SQL to run. No function to redeploy.
+Then: npm run build, test, commit + push (so Vercel picks up the fixed vercel.json).

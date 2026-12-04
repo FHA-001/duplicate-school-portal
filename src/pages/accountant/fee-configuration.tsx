@@ -1,235 +1,155 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { DashboardLayout } from '@/components/shared/dashboard-layout';
-import { CustomSessionGuard } from '@/components/shared/custom-session-guard';
+import { ProtectedRoute } from '@/components/shared/protected-route';
 import { PageHeader } from '@/components/shared/page-header';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import {
-  AccountantFeeConfiguration,
-  useAccountantFeeConfiguration,
-  useUpdateAccountantSchoolFee,
-} from '@/hooks/use-accountant-fees';
-import { Banknote, CheckCircle2, Loader2, Pencil, Save, Search, X } from 'lucide-react';
+import { supabase } from '@/lib/supabaseClient';
+import { errorMessage } from '@/lib/edge';
+import { naira } from '@/lib/money';
+import { termLabel, useClasses, useTerms } from '@/hooks/use-school-data';
 
-const formatCurrency = (amount: number) =>
-  new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: 'NGN',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(amount);
+type Fee = { id: string; class_id: string; term_id: string | null; name: string; amount: number; is_active: boolean };
+type Account = { id: string; bank_name: string; account_name: string; account_number: string; is_active: boolean };
+const EVERY = '__every__';
 
-export default function AccountantFeeConfigurationPage() {
-  const [search, setSearch] = useState('');
-  const [editingClassId, setEditingClassId] = useState<string | null>(null);
-  const [editingAmount, setEditingAmount] = useState('');
-
-  const { data: fees = [], isLoading, error } = useAccountantFeeConfiguration();
-  const updateFee = useUpdateAccountantSchoolFee();
-
-  const filteredFees = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return fees;
-
-    return fees.filter((fee) =>
-      fee.class_name.toLowerCase().includes(q) ||
-      (fee.class_tier ?? '').toLowerCase().includes(q)
-    );
-  }, [fees, search]);
-
-  const configuredCount = fees.filter((fee) => fee.fee_id && fee.fee_amount > 0).length;
-  const missingCount = fees.length - configuredCount;
-  const sessionName = fees[0]?.academic_session_name ?? 'No active session';
-  const currentTerm = fees[0]?.current_term ?? '';
-
-  const beginEdit = (fee: AccountantFeeConfiguration) => {
-    setEditingClassId(fee.class_id);
-    setEditingAmount(fee.fee_amount > 0 ? String(fee.fee_amount) : '');
-  };
-
-  const cancelEdit = () => {
-    setEditingClassId(null);
-    setEditingAmount('');
-  };
-
-  const saveFee = async (classId: string) => {
-    const amount = Number(editingAmount);
-    if (!Number.isFinite(amount) || amount < 0) return;
-
-    await updateFee.mutateAsync({ classId, feeAmount: amount });
-    cancelEdit();
-  };
-
+function FeeItems() {
+  const qc = useQueryClient();
+  const { data: classes = [] } = useClasses();
+  const { data: terms = [] } = useTerms();
+  const [classId, setClassId] = useState('');
+  const [editing, setEditing] = useState<(Partial<Fee> & { amountText?: string }) | null>(null);
+  const key = ['fee_items', classId];
+  const { data: fees = [], isLoading } = useQuery({
+    queryKey: key, enabled: !!classId,
+    queryFn: async () => { const { data, error } = await supabase.from('fee_items').select('id, class_id, term_id, name, amount, is_active').eq('class_id', classId).order('created_at'); if (error) throw error; return (data ?? []).map((f: any) => ({ ...f, amount: Number(f.amount) })) as Fee[]; },
+  });
+  const save = useMutation({
+    mutationFn: async (f: Partial<Fee> & { amountText?: string }) => {
+      const name = (f.name ?? '').trim(); const amount = Number(f.amountText ?? f.amount);
+      if (!name) throw new Error('Enter the fee name.');
+      if (!(amount >= 0) || Number.isNaN(amount)) throw new Error('Enter a valid amount.');
+      const row = { class_id: classId, name, amount, term_id: f.term_id ?? null };
+      const { error } = f.id ? await supabase.from('fee_items').update(row).eq('id', f.id) : await supabase.from('fee_items').insert(row);
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success('Fee saved.'); setEditing(null); qc.invalidateQueries({ queryKey: key }); }, onError: (e) => toast.error(errorMessage(e)),
+  });
+  const toggle = useMutation({
+    mutationFn: async (f: Fee) => { const { error } = await supabase.from('fee_items').update({ is_active: !f.is_active }).eq('id', f.id); if (error) throw error; },
+    onSuccess: () => qc.invalidateQueries({ queryKey: key }), onError: (e) => toast.error(errorMessage(e)),
+  });
+  const total = fees.filter((f) => f.is_active && !f.term_id).reduce((a, f) => a + f.amount, 0);
   return (
-    <CustomSessionGuard role="accountant">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-2 min-w-56"><Label>Class</Label>
+          <Select value={classId} onValueChange={setClassId}><SelectTrigger><SelectValue placeholder="Choose class" /></SelectTrigger>
+            <SelectContent>{classes.filter((c) => c.is_active).map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent></Select></div>
+        {classId && <Button onClick={() => setEditing({ name: '', amountText: '', term_id: null })}><Plus className="w-4 h-4 mr-2" />Add fee item</Button>}
+      </div>
+      {!classId ? <p className="text-sm text-muted-foreground">Choose a class to see and edit its fees.</p> : (
+        <Card><CardContent className="p-0 overflow-x-auto">
+          {isLoading ? <div className="p-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin" /></div> : fees.length === 0 ? <p className="p-6 text-sm text-muted-foreground">No fees set for this class yet.</p> : (
+            <Table><TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Applies to</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>Active</TableHead><TableHead className="text-right">Edit</TableHead></TableRow></TableHeader>
+              <TableBody>{fees.map((f) => (
+                <TableRow key={f.id}><TableCell className="font-medium">{f.name}</TableCell>
+                  <TableCell className="text-sm">{f.term_id ? termLabel(terms.find((t) => t.id === f.term_id)!) : 'Every term'}</TableCell>
+                  <TableCell className="text-right">{naira(f.amount)}</TableCell>
+                  <TableCell><Switch checked={f.is_active} onCheckedChange={() => toggle.mutate(f)} aria-label="Active" /></TableCell>
+                  <TableCell className="text-right"><Button size="icon" variant="ghost" aria-label="Edit fee" onClick={() => setEditing({ ...f, amountText: String(f.amount) })}><Pencil className="w-4 h-4" /></Button></TableCell></TableRow>))}</TableBody></Table>)}
+        </CardContent></Card>)}
+      {classId && fees.length > 0 && <p className="text-sm text-muted-foreground">Per-term total (items that apply every term): <b>{naira(total)}</b></p>}
+      <Dialog open={!!editing} onOpenChange={(o) => !o && !save.isPending && setEditing(null)}>
+        <DialogContent><DialogHeader><DialogTitle>{editing?.id ? 'Edit fee item' : 'Add fee item'}</DialogTitle></DialogHeader>
+          {editing && <div className="space-y-4">
+            <div className="space-y-2"><Label>Name</Label><Input value={editing.name ?? ''} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Tuition" /></div>
+            <div className="space-y-2"><Label>Amount (₦)</Label><Input inputMode="decimal" value={editing.amountText ?? ''} onChange={(e) => setEditing({ ...editing, amountText: e.target.value })} /></div>
+            <div className="space-y-2"><Label>Applies to</Label>
+              <Select value={editing.term_id ?? EVERY} onValueChange={(v) => setEditing({ ...editing, term_id: v === EVERY ? null : v })}><SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value={EVERY}>Every term</SelectItem>{terms.map((t) => <SelectItem key={t.id} value={t.id}>{termLabel(t)} only</SelectItem>)}</SelectContent></Select></div>
+          </div>}
+          <DialogFooter><Button variant="outline" onClick={() => setEditing(null)} disabled={save.isPending}>Cancel</Button>
+            <Button onClick={() => editing && save.mutate(editing)} disabled={save.isPending}>{save.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Save</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function BankAccounts() {
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState<Partial<Account> | null>(null);
+  const { data: accounts = [], isLoading } = useQuery({
+    queryKey: ['payment_accounts'],
+    queryFn: async () => { const { data, error } = await supabase.from('payment_accounts').select('id, bank_name, account_name, account_number, is_active').order('bank_name'); if (error) throw error; return (data ?? []) as Account[]; },
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: ['payment_accounts'] });
+  const save = useMutation({
+    mutationFn: async (a: Partial<Account>) => {
+      const row = { bank_name: (a.bank_name ?? '').trim(), account_name: (a.account_name ?? '').trim(), account_number: (a.account_number ?? '').trim() };
+      if (!row.bank_name || !row.account_name || !/^\d{6,20}$/.test(row.account_number)) throw new Error('Enter the bank, the account name and a numeric account number.');
+      const { error } = a.id ? await supabase.from('payment_accounts').update(row).eq('id', a.id) : await supabase.from('payment_accounts').insert(row);
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success('Saved.'); setEditing(null); refresh(); }, onError: (e) => toast.error(errorMessage(e)),
+  });
+  const toggle = useMutation({
+    mutationFn: async (a: Account) => { const { error } = await supabase.from('payment_accounts').update({ is_active: !a.is_active }).eq('id', a.id); if (error) throw error; },
+    onSuccess: refresh, onError: (e) => toast.error(errorMessage(e)),
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => { const { error } = await supabase.from('payment_accounts').delete().eq('id', id); if (error) throw error; },
+    onSuccess: () => { toast.success('Removed.'); refresh(); }, onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <div className="space-y-4">
+      <Button onClick={() => setEditing({ bank_name: '', account_name: '', account_number: '' })}><Plus className="w-4 h-4 mr-2" />Add bank account</Button>
+      <Card><CardContent className="p-0 overflow-x-auto">
+        {isLoading ? <div className="p-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin" /></div> : accounts.length === 0 ? <p className="p-6 text-sm text-muted-foreground">No bank accounts yet. Parents see these when paying.</p> : (
+          <Table><TableHeader><TableRow><TableHead>Bank</TableHead><TableHead>Account name</TableHead><TableHead>Account number</TableHead><TableHead>Shown to parents</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
+            <TableBody>{accounts.map((a) => (
+              <TableRow key={a.id}><TableCell className="font-medium">{a.bank_name}</TableCell><TableCell>{a.account_name}</TableCell><TableCell className="font-mono">{a.account_number}</TableCell>
+                <TableCell><Switch checked={a.is_active} onCheckedChange={() => toggle.mutate(a)} aria-label="Shown to parents" /></TableCell>
+                <TableCell className="text-right whitespace-nowrap"><Button size="icon" variant="ghost" aria-label="Edit account" onClick={() => setEditing(a)}><Pencil className="w-4 h-4" /></Button>
+                  <Button size="icon" variant="ghost" aria-label="Delete account" onClick={() => { if (confirm('Delete this bank account?')) remove.mutate(a.id); }}><Trash2 className="w-4 h-4" /></Button></TableCell></TableRow>))}</TableBody></Table>)}
+      </CardContent></Card>
+      <Dialog open={!!editing} onOpenChange={(o) => !o && !save.isPending && setEditing(null)}>
+        <DialogContent><DialogHeader><DialogTitle>{editing?.id ? 'Edit bank account' : 'Add bank account'}</DialogTitle></DialogHeader>
+          {editing && <div className="space-y-4">
+            <div className="space-y-2"><Label>Bank</Label><Input value={editing.bank_name ?? ''} onChange={(e) => setEditing({ ...editing, bank_name: e.target.value })} /></div>
+            <div className="space-y-2"><Label>Account name</Label><Input value={editing.account_name ?? ''} onChange={(e) => setEditing({ ...editing, account_name: e.target.value })} /></div>
+            <div className="space-y-2"><Label>Account number</Label><Input inputMode="numeric" value={editing.account_number ?? ''} onChange={(e) => setEditing({ ...editing, account_number: e.target.value })} /></div>
+          </div>}
+          <DialogFooter><Button variant="outline" onClick={() => setEditing(null)} disabled={save.isPending}>Cancel</Button>
+            <Button onClick={() => editing && save.mutate(editing)} disabled={save.isPending}>{save.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Save</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+export default function AccountantFeeConfiguration() {
+  return (
+    <ProtectedRoute requiredRole="accountant">
       <DashboardLayout role="accountant">
-        <PageHeader title="Fee Configuration" subtitle="View and update class fee amounts." />
-
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Card className="card-premium border-border">
-              <CardContent className="pt-6">
-                <div className="flex items-center gap-3">
-                  <Banknote className="h-5 w-5 text-primary" />
-                  <div>
-                    <p className="text-xs text-muted-foreground">Classes</p>
-                    <p className="text-2xl font-bold">{fees.length}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="card-premium border-border">
-              <CardContent className="pt-6">
-                <div className="flex items-center gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                  <div>
-                    <p className="text-xs text-muted-foreground">Configured</p>
-                    <p className="text-2xl font-bold">{configuredCount}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="card-premium border-border">
-              <CardContent className="pt-6">
-                <p className="text-xs text-muted-foreground">Active Session</p>
-                <p className="font-semibold">{sessionName}</p>
-                {currentTerm && <p className="text-xs text-muted-foreground">{currentTerm}</p>}
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card className="card-premium border-border">
-            <CardHeader>
-              <CardTitle>Class Fee Structure</CardTitle>
-              <CardDescription>
-                Accountant access is limited to class fee amounts. Payment accounts and other administrator controls remain Admin-only.
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="space-y-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                <div className="w-full space-y-2 sm:max-w-sm">
-                  <Label htmlFor="fee-search">Search Classes</Label>
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="fee-search"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Search by class or tier..."
-                      className="pl-9"
-                    />
-                  </div>
-                </div>
-
-                <div className="text-sm text-muted-foreground">
-                  {missingCount > 0
-                    ? `${missingCount} class(es) have no fee configured`
-                    : 'All classes have fee amounts configured'}
-                </div>
-              </div>
-
-              {isLoading ? (
-                <div className="flex items-center justify-center py-12">
-                  <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" />
-                </div>
-              ) : error ? (
-                <div className="rounded-xl border border-destructive/40 p-4 text-sm text-destructive">
-                  Failed to load fee configuration: {error.message}
-                </div>
-              ) : (
-                <div className="overflow-x-auto rounded-xl border border-border">
-                  <Table className="min-w-[720px]">
-                    <TableHeader className="bg-muted/50">
-                      <TableRow>
-                        <TableHead>Class</TableHead>
-                        <TableHead>Tier</TableHead>
-                        <TableHead>Fee Amount</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {filteredFees.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={5} className="h-28 text-center text-muted-foreground">
-                            No classes match your search.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        filteredFees.map((fee) => {
-                          const isEditing = editingClassId === fee.class_id;
-                          const configured = Boolean(fee.fee_id) && fee.fee_amount > 0;
-
-                          return (
-                            <TableRow key={fee.class_id}>
-                              <TableCell className="font-medium">{fee.class_name}</TableCell>
-                              <TableCell>{fee.class_tier || '-'}</TableCell>
-                              <TableCell>
-                                {isEditing ? (
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-sm text-muted-foreground">₦</span>
-                                    <Input
-                                      type="number"
-                                      min="0"
-                                      step="0.01"
-                                      value={editingAmount}
-                                      onChange={(e) => setEditingAmount(e.target.value)}
-                                      className="h-9 w-40"
-                                      autoFocus
-                                    />
-                                  </div>
-                                ) : (
-                                  <span className="font-semibold">
-                                    {configured ? formatCurrency(fee.fee_amount) : 'Not configured'}
-                                  </span>
-                                )}
-                              </TableCell>
-                              <TableCell>
-                                <span className={configured
-                                  ? 'inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700'
-                                  : 'inline-flex rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700'}>
-                                  {configured ? 'Configured' : 'Missing'}
-                                </span>
-                              </TableCell>
-                              <TableCell className="text-right">
-                                {isEditing ? (
-                                  <div className="flex justify-end gap-2">
-                                    <Button
-                                      size="sm"
-                                      onClick={() => saveFee(fee.class_id)}
-                                      disabled={updateFee.isPending || editingAmount.trim() === '' || Number(editingAmount) < 0}
-                                    >
-                                      {updateFee.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                                    </Button>
-                                    <Button size="sm" variant="ghost" onClick={cancelEdit} disabled={updateFee.isPending}>
-                                      <X className="h-4 w-4" />
-                                    </Button>
-                                  </div>
-                                ) : (
-                                  <Button size="sm" variant="ghost" onClick={() => beginEdit(fee)}>
-                                    <Pencil className="mr-2 h-4 w-4" />
-                                    Edit
-                                  </Button>
-                                )}
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+        <PageHeader title="Fee Configuration" subtitle="Fees for each class and the school bank accounts parents pay into" />
+        <Tabs defaultValue="fees" className="space-y-4">
+          <TabsList><TabsTrigger value="fees">Class fees</TabsTrigger><TabsTrigger value="accounts">Bank accounts</TabsTrigger></TabsList>
+          <TabsContent value="fees"><FeeItems /></TabsContent>
+          <TabsContent value="accounts"><BankAccounts /></TabsContent>
+        </Tabs>
       </DashboardLayout>
-    </CustomSessionGuard>
+    </ProtectedRoute>
   );
 }

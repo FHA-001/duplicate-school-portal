@@ -1,129 +1,86 @@
+import { Link } from 'wouter';
+import { useQuery } from '@tanstack/react-query';
+import { Award, Book, BookOpen, GraduationCap, Loader2, Megaphone, TrendingUp } from 'lucide-react';
 import { DashboardLayout } from '@/components/shared/dashboard-layout';
 import { CustomSessionGuard } from '@/components/shared/custom-session-guard';
 import { PageHeader } from '@/components/shared/page-header';
-import { StatCard } from '@/components/shared/stat-card';
 import { Card, CardContent } from '@/components/ui/card';
-import { BookOpen, GraduationCap, Calendar, Award, Banknote } from 'lucide-react';
-import { getCustomSession } from '@/lib/auth-utils';
-import { useStudentGrades } from '@/hooks/use-records';
-import { useClassSubjects, useAcademicSessions } from '@/hooks/use-academics';
+import { useAuth } from '@/hooks/use-auth';
+import { useTerms, termLabel } from '@/hooks/use-school-data';
+import { supabase } from '@/lib/supabaseClient';
+import { fmt } from '@/lib/results';
 import { getTimeBasedGreeting } from '@/lib/greeting';
 
+function Stat({ icon: Icon, label, value }: { icon: any; label: string; value: string | number }) {
+  return (<Card><CardContent className="p-5 flex items-center gap-4">
+    <div className="rounded-lg bg-primary/10 p-3"><Icon className="w-5 h-5 text-primary" /></div>
+    <div><div className="text-2xl font-bold">{value}</div><div className="text-sm text-muted-foreground">{label}</div></div>
+  </CardContent></Card>);
+}
+const Quick = ({ href, icon: Icon, label }: { href: string; icon: any; label: string }) => (
+  <Link href={href}><Card className="hover:bg-muted/50 cursor-pointer"><CardContent className="p-4 flex items-center gap-3"><Icon className="w-5 h-5 text-primary" /><span className="font-medium">{label}</span></CardContent></Card></Link>
+);
+
 export default function StudentDashboard() {
-  const session = getCustomSession() as any; // student session
+  const { identity } = useAuth();
+  const { data: terms = [] } = useTerms();
+  const me = identity?.profile_id;
+  const current = terms.find((t) => t.is_current) ?? terms[0];
 
-  const { data: sessions = [] } = useAcademicSessions();
-  const activeSession = sessions.find((s: any) => s.is_active);
-
-  const currentTerm = activeSession?.current_term || 'First Term';
-
-  // Student grades must use the secure session-validated RPC-backed hook.
-  const { data: grades = [] } = useStudentGrades({
-    term: currentTerm,
-    session: activeSession?.name
+  const { data: info, isLoading } = useQuery({
+    queryKey: ['student_dashboard', me], enabled: !!me,
+    queryFn: async () => {
+      const { data: s, error } = await supabase.from('students').select('id, class_id, classes(name, levels(uses_subject_enrollment))').eq('id', me!).maybeSingle();
+      if (error) throw error;
+      if (!s) return { className: null as string | null, subjects: 0 };
+      const cls = (s as any).classes;
+      let subjects = 0;
+      if (s.class_id) {
+        if (cls?.levels?.uses_subject_enrollment) {
+          const { count } = await supabase.from('student_subject_enrollments').select('class_subject_id', { count: 'exact', head: true }).eq('student_id', me!);
+          subjects = count ?? 0;
+        } else {
+          const { count } = await supabase.from('class_subjects').select('id', { count: 'exact', head: true }).eq('class_id', s.class_id).eq('is_active', true);
+          subjects = count ?? 0;
+        }
+      }
+      return { className: (cls?.name as string) ?? null, subjects };
+    },
   });
 
-  const { data: classSubjects = [] } = useClassSubjects(session?.class_id);
+  // Average of published subject totals for the current term (display only)
+  const { data: average = null } = useQuery({
+    queryKey: ['student_average', me, current?.id], enabled: !!me && !!current,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('score_entries')
+        .select('sheet_id, score, result_sheets!inner(term_id, status)')
+        .eq('student_id', me!).eq('result_sheets.term_id', current!.id).eq('result_sheets.status', 'published');
+      if (error) throw error;
+      const totals = new Map<string, number>();
+      (data ?? []).forEach((r: any) => totals.set(r.sheet_id, (totals.get(r.sheet_id) ?? 0) + Number(r.score ?? 0)));
+      if (!totals.size) return null;
+      return [...totals.values()].reduce((a, b) => a + b, 0) / totals.size;
+    },
+  });
 
-  // Stats calculation
-  const totalSubjects = classSubjects.length;
-
-  // Calculate average from available grades
-  const validGrades = grades.filter((g: any) => g.total !== null && g.total !== undefined);
-  const totalScored = validGrades.reduce((acc: number, g: any) => acc + Number(g.total || 0), 0);
-  const currentAverage =
-    validGrades.length > 0
-      ? (totalScored / validGrades.length).toFixed(1)
-      : null;
-
+  const first = (identity?.full_name ?? '').split(' ')[0];
   return (
     <CustomSessionGuard role="student">
       <DashboardLayout role="student">
-        <PageHeader 
-          title="Student Dashboard" 
-          subtitle={getTimeBasedGreeting(session?.full_name?.split(' ')[0])} 
-        />
-
-        {/* Identity Card */}
-        <div className="gradient-premium rounded-2xl p-6 md:p-8 mb-8 text-white relative overflow-hidden shadow-lg border border-navy-700">
-          <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 rounded-full bg-white/5 blur-3xl pointer-events-none" />
-          <div className="absolute bottom-0 right-32 -mb-16 w-48 h-48 rounded-full bg-gold-500/10 blur-3xl pointer-events-none" />
-
-          <div className="flex flex-col md:flex-row items-center md:items-start gap-6 relative z-10">
-            <div className="w-20 h-20 rounded-full bg-white/10 flex items-center justify-center border-2 border-white/20 shrink-0 shadow-inner">
-              <span className="text-3xl font-heading font-bold">{session?.full_name?.charAt(0)}</span>
+        <PageHeader title={getTimeBasedGreeting(first || undefined)} subtitle={current ? `Current term: ${termLabel(current)}` : 'Welcome to your student portal'} />
+        {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : (
+          <div className="space-y-6">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Stat icon={GraduationCap} label="My class" value={info?.className ?? 'Not assigned'} />
+              <Stat icon={BookOpen} label="Subjects offered" value={info?.subjects ?? 0} />
+              <Stat icon={TrendingUp} label="Average (published results)" value={average === null ? '-' : fmt(Math.round(average * 100) / 100)} />
             </div>
-            <div className="text-center md:text-left flex-1">
-              <h2 className="text-2xl md:text-3xl font-heading font-bold mb-1">{session?.full_name}</h2>
-              <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 text-navy-100 mb-4">
-                <div className="flex items-center gap-1.5 bg-black/20 px-3 py-1 rounded-full text-sm font-medium">
-                  <span className="opacity-70">Adm #:</span> {session?.admission_number}
-                </div>
-                <div className="flex items-center gap-1.5 bg-black/20 px-3 py-1 rounded-full text-sm font-medium">
-                  <GraduationCap className="w-4 h-4 opacity-70" /> {session?.tier}
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center justify-center md:justify-start gap-4">
-                <div className="bg-white/10 backdrop-blur-sm rounded-xl px-4 py-2">
-                  <div className="text-xs text-navy-200 mb-1">Current Average</div>
-                  <div className="text-xl font-bold">{currentAverage ? `${currentAverage}%` : '-'}</div>
-                </div>
-                <div className="bg-white/10 backdrop-blur-sm rounded-xl px-4 py-2">
-                  <div className="text-xs text-navy-200 mb-1">Subjects Offered</div>
-                  <div className="text-xl font-bold">{totalSubjects}</div>
-                </div>
-              </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Quick href="/student/grades" icon={Award} label="My results" />
+              <Quick href="/student/homework" icon={Book} label="Homework" />
+              <Quick href="/student/announcements" icon={Megaphone} label="Announcements" />
             </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-          <StatCard 
-            icon={Award} 
-            label="Current Term Average" 
-            value={currentAverage ? `${currentAverage}%` : '-'} 
-            color="primary" 
-            delay={0} 
-          />
-          <StatCard 
-            icon={BookOpen} 
-            label="Subjects Offered" 
-            value={totalSubjects} 
-            color="gold" 
-            delay={0.1} 
-          />
-        </div>
-
-        <h3 className="text-xl font-heading font-bold mb-4">Quick Links</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <a href="/student/grades" className="block">
-            <Card className="hover:border-primary/50 hover:shadow-md transition-all h-full bg-gradient-to-br from-card to-muted/30">
-              <CardContent className="p-6 flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-navy-50 text-navy-600 flex items-center justify-center shrink-0">
-                  <Award className="w-6 h-6" />
-                </div>
-                <div>
-                  <h4 className="text-lg font-heading font-semibold mb-1">My Grades & Report Cards</h4>
-                  <p className="text-sm text-muted-foreground">View your academic performance and download terminal report cards.</p>
-                </div>
-              </CardContent>
-            </Card>
-          </a>
-          <a href="/school-fees" className="block">
-            <Card className="hover:border-primary/50 hover:shadow-md transition-all h-full bg-gradient-to-br from-card to-muted/30">
-              <CardContent className="p-6 flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-gold-50 text-gold-600 flex items-center justify-center shrink-0">
-                  <Banknote className="w-6 h-6" />
-                </div>
-                <div>
-                  <h4 className="text-lg font-heading font-semibold mb-1">School Fees</h4>
-                  <p className="text-sm text-muted-foreground">View fee structure, payment accounts, and payment instructions.</p>
-                </div>
-              </CardContent>
-            </Card>
-          </a>
-        </div>
-
+          </div>)}
       </DashboardLayout>
     </CustomSessionGuard>
   );
