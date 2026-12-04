@@ -1,0 +1,4 @@
+PACKAGE 3 - UPDATE (extract OVER the existing duplicate-school-portal folder; choose Replace)
+Contains ONLY new/changed files compared with Package 2 (see the list printed in the chat).
+UNTOUCHED: everything else, your local .env, node_modules, all SQL files.
+Edge Functions: create-user and reset-password changed -> redeploy them (or deploy for the first time) per docs/EDGE_FUNCTIONS_GUIDE.md.
