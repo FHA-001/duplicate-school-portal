@@ -1,0 +1,5 @@
+PACKAGE 3B - EDGE FUNCTION FIX (extract OVER the project folder; choose Replace)
+REPLACED: supabase/functions/create-user/index.ts, supabase/functions/reset-password/index.ts, supabase/functions/set-user-active/index.ts,
+          src/lib/edge.ts, docs/EDGE_FUNCTIONS_GUIDE.md, docs/PROJECT_CHANGELOG.md
+NEW: PACKAGE_3B_MANIFEST.txt
+YOU MUST RE-DEPLOY all three functions in the Supabase dashboard (paste the new code over the old, Deploy, keep Verify JWT OFF).

@@ -1,0 +1,5 @@
+PACKAGE 3C - FIX 'server_key' ERROR (extract OVER the project folder; choose Replace)
+NEW: supabase/sql/017_service_role_grants.sql, PACKAGE_3C_MANIFEST.txt
+REPLACED: supabase/functions/create-user/index.ts, supabase/functions/reset-password/index.ts, supabase/functions/set-user-active/index.ts,
+          supabase/sql/tests/901_verify_installation.sql, docs/SQL_EXECUTION_GUIDE.md, docs/EDGE_FUNCTIONS_GUIDE.md, docs/PROJECT_CHANGELOG.md
+STEPS: 1) run 017 in the Supabase SQL Editor  2) re-deploy the 3 functions (paste new code, Deploy, Verify JWT stays OFF)  3) retry Add student.

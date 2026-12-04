@@ -1,0 +1,4 @@
+PACKAGE 4 - RESULT WORKFLOW (extract OVER the project folder; choose Replace)
+Only files new/changed compared with packages 1-3C are inside (see the list in the chat).
+DELETE this file by hand after extracting (a ZIP cannot delete): src/pages/admin/grade-management.tsx
+No SQL to run. No function to redeploy.
