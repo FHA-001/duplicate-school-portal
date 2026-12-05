@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabaseClient';
+import { useAuth } from '@/hooks/use-auth';
 
 export type Level = { id: string; code: string; name: string; sort_order: number };
 export type ClassRow = { id: string; name: string; level_id: string; class_teacher_id: string | null; is_active: boolean; levels: { name: string } | null; class_teacher: { profiles: { full_name: string } | null } | null };
@@ -52,3 +53,25 @@ export const useGradingBands = () => useQuery({
     .map((b) => ({ ...b, min_score: Number(b.min_score) }))
     .sort((a, b) => b.min_score - a.min_score) as Band[],
 });
+
+/** Classes the signed-in teacher teaches a subject in, or is class teacher of. */
+export const useMyTeachingClasses = () => {
+  const { identity } = useAuth();
+  return useQuery({
+    queryKey: ['my_classes', identity?.profile_id],
+    enabled: !!identity?.profile_id,
+    queryFn: async () => {
+      const me = identity!.profile_id!;
+      const [a, b] = await Promise.all([
+        supabase.from('class_subjects').select('class_id, classes(id, name, is_active)').eq('teacher_id', me).eq('is_active', true),
+        supabase.from('classes').select('id, name, is_active').eq('class_teacher_id', me),
+      ]);
+      if (a.error) throw new Error(a.error.message);
+      if (b.error) throw new Error(b.error.message);
+      const map = new Map<string, { id: string; name: string }>();
+      (a.data ?? []).forEach((r: any) => r.classes?.is_active && map.set(r.classes.id, { id: r.classes.id, name: r.classes.name }));
+      (b.data ?? []).forEach((c: any) => c.is_active && map.set(c.id, { id: c.id, name: c.name }));
+      return [...map.values()].sort((x, y) => x.name.localeCompare(y.name));
+    },
+  });
+};

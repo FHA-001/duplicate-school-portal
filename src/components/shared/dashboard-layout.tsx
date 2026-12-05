@@ -22,7 +22,6 @@ import {
   Book,
   Users as ParentsIcon,
   Megaphone,
-  FileEdit,
   ChevronDown,
   ChevronUp,
   Bell,
@@ -123,7 +122,6 @@ const teacherNavSections: NavSection[] = [
       { label: 'My Classes', path: '/teacher/classes', icon: BookOpen },
       { label: 'Grading', path: '/teacher/grading', icon: Award },
       { label: 'Students', path: '/teacher/students', icon: UserPlus },
-      { label: 'Lesson Planning', path: '/teacher/lesson-planning', icon: FileEdit },
       { label: 'Homework', path: '/teacher/homework', icon: Book },
     ]
   },

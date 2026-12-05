@@ -1,0 +1,6 @@
+PACKAGE 6 - ANNOUNCEMENTS, NEWSLETTERS, HOMEWORK (extract OVER the project folder; choose Replace)
+1) Run supabase/sql/018_communication_notifications.sql in the Supabase SQL Editor (safe to re-run).
+2) Optional check: run supabase/sql/tests/902_communication_tests.sql (must end ALL TESTS PASSED; it keeps no data).
+3) Delete by hand (a ZIP cannot delete): src/pages/teacher/lesson-planning.tsx and src/hooks/use-lesson-plans.ts
+4) npm run build, npm run dev, test, then commit + push.
+No function to redeploy.

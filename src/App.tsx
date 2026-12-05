@@ -47,7 +47,6 @@ import TeacherClasses from '@/pages/teacher/classes';
 import TeacherGrading from '@/pages/teacher/grading';
 import TeacherStudents from '@/pages/teacher/students';
 import TeacherAnnouncements from '@/pages/teacher/announcements';
-import TeacherLessonPlanning from '@/pages/teacher/lesson-planning';
 import TeacherHomework from '@/pages/teacher/homework';
 import TeacherNewsletters from '@/pages/teacher/newsletters';
 
@@ -112,7 +111,6 @@ function Router() {
       <Route path="/teacher/grading" component={TeacherGrading} />
       <Route path="/teacher/students" component={TeacherStudents} />
       <Route path="/teacher/announcements" component={TeacherAnnouncements} />
-      <Route path="/teacher/lesson-planning" component={TeacherLessonPlanning} />
       <Route path="/teacher/homework" component={TeacherHomework} />
       <Route path="/teacher/newsletters" component={TeacherNewsletters} />
 

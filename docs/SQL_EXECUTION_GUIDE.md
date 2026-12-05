@@ -21,10 +21,11 @@ Open each file from `supabase/sql/` in Notepad/VS Code, copy all, paste, Run.
 | 14 | 014_storage.sql | buckets + storage policies |
 | 15 | 015_seed_defaults.sql | 4 levels, score structures, A1-F9 bands |
 | 16 | 017_service_role_grants.sql | lets the server-side Edge Functions read/write tables (REQUIRED on newer Supabase projects) |
+| 17 | 018_communication_notifications.sql | removes lesson planning; adds automatic notifications for announcements, newsletters, homework |
 | - | **Create the first admin user (below)** | |
-| 17 | 016_bootstrap_first_admin.sql | creates the first admin profile (one-time) |
-| 18 | tests/901_verify_installation.sql | read-only check: every row must show `ok = true` |
-| 19 | tests/900_security_tests.sql | role-by-role security tests (rolls back); must end "ALL TESTS PASSED" |
+| 18 | 016_bootstrap_first_admin.sql | creates the first admin profile (one-time) |
+| 19 | tests/901_verify_installation.sql | read-only check: every row must show `ok = true` |
+| 20 | tests/900_security_tests.sql | role-by-role security tests (rolls back); must end "ALL TESTS PASSED" |
 
 ## Create the first admin (between 15 and 16)
 1. Dashboard > **Authentication > Users > Add user > Create new user**: your principal's email + a strong password, tick **Auto Confirm User**.
@@ -35,9 +36,10 @@ Open each file from `supabase/sql/` in Notepad/VS Code, copy all, paste, Run.
 
 ## Rules
 - Run files in order. If a file errors, **stop and send me the exact error text**; do not skip ahead.
-- Files 010, 013, 014, 015, 017 are safe to re-run. After adding any new function later, re-run 013.
+- Files 010, 013, 014, 015, 017, 018 are safe to re-run. (If you already ran 016, just run 018 now: order only matters for a fresh install.) After adding any new function later, re-run 013.
 - Do not edit tables by hand in the Table Editor (it bypasses the workflow rules).
 
 ## Recovery
 Nothing is dropped by these files. If something goes wrong on a *fresh, empty* project, the simplest recovery is to
 reset the database in Project Settings and re-run from file 001. Never do that after real data exists.
+| 21 | tests/902_communication_tests.sql | tests announcements, newsletters, homework rules + notifications (rolls back); must end 'ALL TESTS PASSED' |

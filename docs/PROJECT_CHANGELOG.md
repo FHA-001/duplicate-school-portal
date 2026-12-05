@@ -37,3 +37,11 @@
 - Vercel: vercel.json now sets outputDirectory to dist/public (the build output folder), plus basic security headers. See docs/DEPLOYMENT_GUIDE.md.
 - Verified here: build succeeds and dist/public/index.html is produced; no TypeScript errors in the new files. NOT tested against the live project yet.
 - Still on old pages (will look empty/hit-and-miss until reconnected): Announcements, Newsletters and Homework (all roles), Lesson planning, Teacher dashboard/classes, Admin dashboard/reports/school fees/enrollments, Accountant dashboard/classes/financial reports, Student enrollments (SSS).
+
+## Package 6 (2026-12-04) - announcements, newsletters, homework; lesson planning removed
+- Implemented: Announcements for all five roles (admin: any audience/class; teacher: own classes, students/parents; accountant: parents; students/parents read-only; delete own, admin deletes any); Newsletters (admin uploads PDF, everyone opens through a short-lived private link); Teacher Homework (add/edit/delete per class-subject) and Student Homework (due dates, overdue/due-soon labels).
+- Implemented: automatic in-app notifications for new announcements, newsletters and homework (SQL 018).
+- Removed (owner decision): lesson planning - page, menu entry, hook and database table.
+- Tested locally (PostgreSQL stub): SQL 018 + tests/902 (all pass), 900 and 901 still pass. Build succeeds; remaining TypeScript errors (5) are only in pages not yet reconnected.
+- NOT tested on the live project yet.
+- Still on old pages: Teacher dashboard/classes, Admin dashboard/reports/school fees/enrollments (SSS subject choice), Accountant dashboard/classes/financial reports.
