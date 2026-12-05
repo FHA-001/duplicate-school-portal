@@ -1,0 +1,3 @@
+PACKAGE 7 - DASHBOARDS AND REMAINING PAGES (extract OVER the project folder; choose Replace)
+No SQL to run. No function to redeploy.
+Then: npm run build, npm run dev, check each role's Dashboard, commit + push (Vercel redeploys by itself).

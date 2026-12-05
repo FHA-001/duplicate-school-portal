@@ -45,3 +45,9 @@
 - Tested locally (PostgreSQL stub): SQL 018 + tests/902 (all pass), 900 and 901 still pass. Build succeeds; remaining TypeScript errors (5) are only in pages not yet reconnected.
 - NOT tested on the live project yet.
 - Still on old pages: Teacher dashboard/classes, Admin dashboard/reports/school fees/enrollments (SSS subject choice), Accountant dashboard/classes/financial reports.
+
+## Package 7 (2026-12-05) - dashboards and remaining pages
+- Implemented: Admin Dashboard (counts, results waiting for review, payments waiting, per-subject submission tracker for the current term); Admin Reports (Enrollment, Result progress, Fees; each with CSV download); Admin School Fees (read-only view of the accountant's fee schedule); Admin Subject Enrollment (SSS students choose subjects; new menu entry); Teacher Dashboard and My Classes (subjects, student counts, result status per subject, 'sent back for correction' alert); Accountant Dashboard, Class Fees (per student fees/paid/balance, search, only-owing filter, CSV) and Financial Reports (by class, receipt register with date range, CSV).
+- Fixed: lists now load beyond Supabase's 1000-rows-per-request limit (students, parents' child list, teacher students).
+- Verified here: build succeeds and the whole project now type-checks with 0 errors. NOT tested on the live project yet.
+- NOT done: report card PDF, public landing page (/), removal of unused old reference code, final security/hardening review, handover documents.

@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { supabase } from '@/lib/supabaseClient';
 import { callFunction, errorMessage } from '@/lib/edge';
+import { fetchAll } from '@/lib/fetch-all';
 
 type Link = { id: string; student_id: string; relationship: string | null };
 type ParentRow = { id: string; full_name: string; username: string | null; email: string | null; phone: string | null; is_active: boolean; links: Link[] };
@@ -24,9 +25,8 @@ function useStudentOptions() {
   return useQuery({
     queryKey: ['student_options'],
     queryFn: async (): Promise<StudentOpt[]> => {
-      const { data, error } = await supabase.from('students').select('id, admission_number, profiles(full_name)').order('admission_number').range(0, 1999);
-      if (error) throw error;
-      return ((data ?? []) as any[]).map((s) => ({ id: s.id, admission_number: s.admission_number, name: s.profiles?.full_name ?? '' }));
+      const data = await fetchAll<any>((f, t) => supabase.from('students').select('id, admission_number, profiles(full_name)').order('admission_number').range(f, t));
+      return (data as any[]).map((s) => ({ id: s.id, admission_number: s.admission_number, name: s.profiles?.full_name ?? '' }));
     },
   });
 }

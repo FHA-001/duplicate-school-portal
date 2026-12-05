@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { supabase } from '@/lib/supabaseClient';
 import { errorMessage } from '@/lib/edge';
+import { fetchAll } from '@/lib/fetch-all';
 import { useAuth } from '@/hooks/use-auth';
 
 const ALL = '__all__';
@@ -49,10 +50,8 @@ export default function TeacherStudents() {
   const { data: students = [], isLoading, error } = useQuery({
     queryKey: ['teacher_students'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('students')
-        .select('id, admission_number, class_id, lifecycle_status, gender, profiles(full_name, username)').order('admission_number').range(0, 1999);
-      if (error) throw error;
-      return (data ?? []) as any[];
+      return fetchAll<any>((f, t) => supabase.from('students')
+        .select('id, admission_number, class_id, lifecycle_status, gender, profiles(full_name, username)').order('admission_number').range(f, t));
     },
   });
 

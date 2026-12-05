@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { supabase } from '@/lib/supabaseClient';
 import { callFunction, errorMessage } from '@/lib/edge';
+import { fetchAll } from '@/lib/fetch-all';
 import { useClasses } from '@/hooks/use-school-data';
 
 type StudentRow = {
@@ -40,11 +41,9 @@ export default function AdminStudents() {
   const { data: students = [], isLoading, error } = useQuery({
     queryKey: ['students'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('students')
+      return fetchAll<StudentRow>((f, t) => supabase.from('students')
         .select('id, admission_number, class_id, lifecycle_status, gender, date_of_birth, address, state_of_origin, lga_of_origin, weight, height, profiles(full_name, username, phone, is_active)')
-        .order('admission_number').range(0, 1999);
-      if (error) throw error;
-      return (data ?? []) as unknown as StudentRow[];
+        .order('admission_number').range(f, t));
     },
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ['students'] });

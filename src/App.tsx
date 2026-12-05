@@ -33,6 +33,7 @@ import AdminTeachers from '@/pages/admin/teachers';
 import AdminParents from '@/pages/admin/parents';
 import AdminClasses from '@/pages/admin/classes';
 import AdminSubjects from '@/pages/admin/subjects';
+import AdminStudentEnrollments from '@/pages/admin/student-enrollments';
 import AdminClassSubjects from '@/pages/admin/class-subjects';
 import AdminGrades from '@/pages/admin/grades';
 import AdminReports from '@/pages/admin/reports';
@@ -96,6 +97,7 @@ function Router() {
       <Route path="/admin/parents" component={AdminParents} />
       <Route path="/admin/classes" component={AdminClasses} />
       <Route path="/admin/subjects" component={AdminSubjects} />
+      <Route path="/admin/student-enrollments" component={AdminStudentEnrollments} />
       <Route path="/admin/class-subjects" component={AdminClassSubjects} />
       <Route path="/admin/grade-management" component={AdminGrades} />
       <Route path="/admin/grades" component={AdminGrades} />

@@ -1,180 +1,85 @@
+import { Link } from 'wouter';
+import { useQuery } from '@tanstack/react-query';
+import { ClipboardCheck, GraduationCap, Hourglass, Loader2, School, Users, Wallet } from 'lucide-react';
 import { DashboardLayout } from '@/components/shared/dashboard-layout';
 import { ProtectedRoute } from '@/components/shared/protected-route';
 import { PageHeader } from '@/components/shared/page-header';
-import { StatCard } from '@/components/shared/stat-card';
-import { GraduationCap, Users, BookOpen, FileText, Shield, Megaphone, Newspaper } from 'lucide-react';
-import { useStudents, useTeachers } from '@/hooks/use-users';
-import { useClasses, useSubjects } from '@/hooks/use-academics';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { motion } from 'framer-motion';
+import { StatTile } from '@/components/dashboard/stat-tile';
+import { SheetStatusBadge } from '@/components/results/status-badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { supabase } from '@/lib/supabaseClient';
 import { getTimeBasedGreeting } from '@/lib/greeting';
-import { Badge } from '@/components/ui/badge';
+import { SheetStatus, STATUS_SHORT } from '@/lib/results';
+import { termLabel, useTerms } from '@/hooks/use-school-data';
+import { useSheetTracker } from '@/hooks/use-reports';
+import { useAuth } from '@/hooks/use-auth';
 
-const PIE_COLORS = ['#1D4ED8', '#3B82F6', '#60A5FA', '#93C5FD'];
-const BAR_COLORS = ['#1D4ED8', '#F59E0B', '#10B981'];
-const BAR_GRADIENT_START = '#1D4ED8';
-
-type DashboardStudent = {
-  is_active?: boolean | null;
-  tier?: string | null;
-  gender?: string | null;
+const head = async (table: string, f: (q: any) => any = (q) => q) => {
+  const { count, error } = await f(supabase.from(table).select('id', { count: 'exact', head: true }));
+  if (error) throw error; return (count ?? 0) as number;
 };
 
 export default function AdminDashboard() {
-  const { data: studentData = [] } = useStudents('admin');
-  const students = studentData as DashboardStudent[];
-  const { data: teachers = [] } = useTeachers('admin');
-  const { data: classes = [] } = useClasses();
-  const { data: subjects = [] } = useSubjects();
-
-  const activeStudents = students.filter(s => s.is_active === true);
-
-  const tierDistribution = [
-    { name: 'Primary', count: students.filter(s => s.tier === 'Primary').length },
-    { name: 'Junior Sec', count: students.filter(s => s.tier === 'Junior Secondary').length },
-    { name: 'Senior Sec', count: students.filter(s => s.tier === 'Senior Secondary').length },
-  ];
-
-  const genderDistribution = [
-    { name: 'Male', value: students.filter(s => s.gender === 'Male').length },
-    { name: 'Female', value: students.filter(s => s.gender === 'Female').length },
-  ].filter(item => item.value > 0);
+  const { identity } = useAuth();
+  const { data: terms = [] } = useTerms();
+  const term = terms.find((t) => t.is_current) ?? null;
+  const { data: counts, isLoading } = useQuery({
+    queryKey: ['admin_counts'],
+    queryFn: async () => {
+      const [students, teachers, parents, classes, pendingPay] = await Promise.all([
+        head('students', (q) => q.eq('lifecycle_status', 'active')),
+        head('profiles', (q) => q.eq('role', 'teacher').eq('is_active', true)),
+        head('profiles', (q) => q.eq('role', 'parent').eq('is_active', true)),
+        head('classes', (q) => q.eq('is_active', true)),
+        head('payment_submissions', (q) => q.eq('status', 'pending')),
+      ]);
+      return { students, teachers, parents, classes, pendingPay };
+    },
+  });
+  const { data: tracker = [] } = useSheetTracker(term?.id ?? '');
+  const tally = tracker.reduce<Record<string, number>>((a, t) => { a[t.status] = (a[t.status] ?? 0) + 1; return a; }, {});
+  const attention = tracker.filter((t) => ['not_started', 'draft', 'rejected', 'reopened'].includes(t.status)).slice(0, 12);
+  const first = (identity?.full_name ?? '').split(' ')[0];
 
   return (
-    <ProtectedRoute>
+    <ProtectedRoute requiredRole="admin">
       <DashboardLayout role="admin">
-        <PageHeader
-          title="Admin Dashboard"
-          subtitle={getTimeBasedGreeting()}
-          actions={
-            <Badge variant="secondary" className="bg-navy-100 text-navy-800 dark:bg-navy-900 dark:text-navy-100">
-              <Shield className="w-3 h-3 mr-1" />
-              Administrator
-            </Badge>
-          }
-        />
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <StatCard icon={GraduationCap} label="Total Students" value={activeStudents.length} color="primary" delay={0} />
-          <StatCard icon={Users} label="Total Teachers" value={teachers.length} color="gold" delay={0.1} />
-          <StatCard icon={BookOpen} label="Classes" value={classes.length} color="green" delay={0.2} />
-          <StatCard icon={FileText} label="Subjects" value={subjects.length} color="purple" delay={0.3} />
-        </div>
-
-        <Card className="card-premium border-border mb-6">
-          <CardHeader>
-            <CardTitle className="text-lg font-heading">Quick Actions</CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <a
-              href="/admin/announcements"
-              className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 transition-all hover:border-primary hover:shadow-md"
-            >
-              <div className="rounded-lg bg-blue-50 p-2 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
-                <Megaphone className="h-5 w-5" />
-              </div>
-              <div>
-                <h4 className="font-medium text-foreground">Post Announcement</h4>
-                <p className="text-sm text-muted-foreground">Create and publish a school announcement</p>
-              </div>
-            </a>
-
-            <a
-              href="/admin/newsletters"
-              className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 transition-all hover:border-primary hover:shadow-md"
-            >
-              <div className="rounded-lg bg-amber-50 p-2 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">
-                <Newspaper className="h-5 w-5" />
-              </div>
-              <div>
-                <h4 className="font-medium text-foreground">Upload Newsletter</h4>
-                <p className="text-sm text-muted-foreground">Upload and publish a new newsletter</p>
-              </div>
-            </a>
-          </CardContent>
-        </Card>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}>
-            <Card className="card-premium border-border">
-              <CardHeader>
-                <CardTitle className="text-lg font-heading">Students by Tier</CardTitle>
-              </CardHeader>
-              <CardContent className="h-80">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={tierDistribution} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
-                    <XAxis dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
-                    <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}`} />
-                    <Tooltip
-                      cursor={{ fill: 'rgba(29, 78, 216, 0.1)' }}
-                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 30px rgba(15, 23, 42, 0.1)', padding: '12px' }}
-                      itemStyle={{ color: '#1e293b', fontWeight: 500 }}
-                      labelStyle={{ color: '#64748b', fontSize: 12 }}
-                    />
-                    <Bar
-                      dataKey="count"
-                      fill={BAR_GRADIENT_START}
-                      radius={[8, 8, 0, 0]}
-                      animationDuration={800}
-                      animationEasing="ease-out"
-                    >
-                      {tierDistribution.map((_entry, index) => (
-                        <Cell key={`cell-${index}`} fill={BAR_COLORS[index % BAR_COLORS.length]} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-          </motion.div>
-
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }}>
-            <Card className="card-premium border-border">
-              <CardHeader>
-                <CardTitle className="text-lg font-heading">Enrollment Distribution</CardTitle>
-              </CardHeader>
-              <CardContent className="h-80 flex flex-col items-center justify-center">
-                {genderDistribution.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={genderDistribution}
-                        cx="50%"
-                        cy="45%"
-                        innerRadius={60}
-                        outerRadius={100}
-                        paddingAngle={4}
-                        dataKey="value"
-                        animationDuration={800}
-                        animationEasing="ease-out"
-                        label={(entry) => `${entry.name} (${entry.value})`}
-                        labelLine={false}
-                      >
-                        {genderDistribution.map((_entry, index) => (
-                          <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 30px rgba(15, 23, 42, 0.1)', padding: '12px' }}
-                        itemStyle={{ color: '#1e293b', fontWeight: 500 }}
-                        labelStyle={{ color: '#64748b', fontSize: 12 }}
-                      />
-                      <Legend
-                        verticalAlign="bottom"
-                        height={36}
-                        iconType="circle"
-                        wrapperStyle={{ fontSize: 12, color: '#64748b' }}
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <p className="text-muted-foreground">No student data available.</p>
-                )}
-              </CardContent>
-            </Card>
-          </motion.div>
-        </div>
+        <PageHeader title={getTimeBasedGreeting(first || undefined)} subtitle={term ? `Current term: ${termLabel(term)}` : 'No current term is set'} />
+        {!term && (
+          <Card className="mb-6 border-amber-300"><CardContent className="p-4 text-sm">
+            Set up the academic session first: <Link href="/admin/settings" className="underline font-medium">Settings &gt; Academic calendar</Link>, then create a session and mark a term as current.
+          </CardContent></Card>)}
+        {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : (
+          <div className="space-y-6">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <StatTile icon={GraduationCap} label="Active students" value={counts?.students ?? 0} href="/admin/students" />
+              <StatTile icon={Users} label="Teachers" value={counts?.teachers ?? 0} href="/admin/teachers" />
+              <StatTile icon={Users} label="Parents" value={counts?.parents ?? 0} href="/admin/parents" />
+              <StatTile icon={School} label="Classes" value={counts?.classes ?? 0} href="/admin/classes" />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <StatTile icon={ClipboardCheck} label="Results waiting for your review" value={tally.submitted ?? 0} href="/admin/grades" tone={(tally.submitted ?? 0) > 0 ? 'warn' : undefined} />
+              <StatTile icon={Hourglass} label="Result sheets not started" value={tally.not_started ?? 0} />
+              <StatTile icon={Wallet} label="Payments awaiting accountant" value={counts?.pendingPay ?? 0} />
+              <StatTile icon={ClipboardCheck} label="Published sheets" value={tally.published ?? 0} tone="good" />
+            </div>
+            {term && (
+              <Card>
+                <CardHeader><CardTitle className="text-base">Result submissions - needs attention</CardTitle></CardHeader>
+                <CardContent className="p-0 overflow-x-auto">
+                  {tracker.length === 0 ? <p className="p-5 text-sm text-muted-foreground">No class-subject assignments exist yet.</p>
+                    : attention.length === 0 ? <p className="p-5 text-sm text-muted-foreground">Everything is submitted, approved or published.</p> : (
+                    <Table><TableHeader><TableRow><TableHead>Class</TableHead><TableHead>Subject</TableHead><TableHead>Teacher</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+                      <TableBody>{attention.map((t) => (
+                        <TableRow key={t.class_subject_id}><TableCell className="font-medium">{t.class_name}</TableCell><TableCell>{t.subject_name}</TableCell>
+                          <TableCell>{t.teacher_name ?? <span className="text-destructive">No teacher</span>}</TableCell>
+                          <TableCell>{t.status === 'not_started' ? <span className="text-sm text-muted-foreground">Not started</span> : <SheetStatusBadge status={t.status as SheetStatus} />}</TableCell></TableRow>))}</TableBody></Table>)}
+                </CardContent>
+              </Card>)}
+            {term && tracker.length > 0 && (
+              <p className="text-xs text-muted-foreground">Term overview: {(['published', 'approved', 'submitted', 'rejected', 'reopened', 'draft'] as SheetStatus[]).map((s) => `${STATUS_SHORT[s]} ${tally[s] ?? 0}`).join(' · ')} · Not started {tally.not_started ?? 0}</p>)}
+          </div>)}
       </DashboardLayout>
     </ProtectedRoute>
   );

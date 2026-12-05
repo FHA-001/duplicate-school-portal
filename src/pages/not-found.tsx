@@ -1,6 +1,5 @@
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
-import { SCHOOL_CONFIG } from '@/lib/app-config';
 
 export default function NotFound() {
   return (

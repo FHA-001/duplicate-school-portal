@@ -89,6 +89,7 @@ const adminNavSections: NavSection[] = [
       { label: 'Classes', path: '/admin/classes', icon: BookOpen },
       { label: 'Subjects', path: '/admin/subjects', icon: FileText },
       { label: 'Class-Subject Assignments', path: '/admin/class-subjects', icon: LinkIcon },
+      { label: 'Subject Enrollment', path: '/admin/student-enrollments', icon: ClipboardList },
       { label: 'Result Review', path: '/admin/grades', icon: Award },
     ]
   },

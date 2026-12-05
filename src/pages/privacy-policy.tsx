@@ -1,5 +1,3 @@
-import { DashboardLayout } from '@/components/shared/dashboard-layout';
-import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent } from '@/components/ui/card';
 import { SCHOOL } from '@/lib/app-config';
 import { Shield, Mail, Phone, MapPin } from 'lucide-react';
