@@ -1,6 +1,7 @@
 import { ReactNode, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+  ShieldCheck,
   Wallet,
   LayoutDashboard,
   GraduationCap,
@@ -29,7 +30,7 @@ import {
   CheckCheck
 } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
-import { TISLogo } from './tis-logo';
+import { SchoolLogo } from './school-logo';
 import { useAuth } from '@/hooks/use-auth';
 import { useBranding } from '@/hooks/use-branding';
 import { ThemeToggle } from './theme-toggle';
@@ -91,6 +92,8 @@ const adminNavSections: NavSection[] = [
       { label: 'Class-Subject Assignments', path: '/admin/class-subjects', icon: LinkIcon },
       { label: 'Subject Enrollment', path: '/admin/student-enrollments', icon: ClipboardList },
       { label: 'Result Review', path: '/admin/grades', icon: Award },
+      { label: 'Report Remarks', path: '/admin/report-remarks', icon: ClipboardList },
+      { label: 'Report Cards', path: '/admin/report-cards', icon: FileText },
     ]
   },
   {
@@ -105,6 +108,7 @@ const adminNavSections: NavSection[] = [
     items: [
       { label: 'Reports', path: '/admin/reports', icon: ClipboardList },
       { label: 'School Fees', path: '/admin/school-fees', icon: Banknote },
+      { label: 'Audit Log', path: '/admin/audit-log', icon: ShieldCheck },
       { label: 'Settings', path: '/admin/settings', icon: Settings },
     ]
   },
@@ -122,6 +126,7 @@ const teacherNavSections: NavSection[] = [
     items: [
       { label: 'My Classes', path: '/teacher/classes', icon: BookOpen },
       { label: 'Grading', path: '/teacher/grading', icon: Award },
+      { label: 'Report Remarks', path: '/teacher/report-remarks', icon: ClipboardList },
       { label: 'Students', path: '/teacher/students', icon: UserPlus },
       { label: 'Homework', path: '/teacher/homework', icon: Book },
     ]
@@ -276,7 +281,7 @@ export function DashboardLayout({ role, children }: DashboardLayoutProps) {
     <div className="flex flex-col h-full bg-sidebar">
       <div className="p-5 border-b border-sidebar-border">
         <Link href={`/${role}`} className="flex items-center gap-3">
-          <TISLogo size="sm" />
+          <SchoolLogo size="sm" />
           <span className="font-heading font-bold text-white truncate">
             {branding.short_name} <span className="font-medium opacity-90 text-sm block">Portal</span>
           </span>

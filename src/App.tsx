@@ -2,73 +2,74 @@ import { ThemeProvider } from 'next-themes';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { lazy, Suspense } from 'react';
 import { Route, Switch, Router as WouterRouter } from 'wouter';
+import { LoadingScreen } from '@/components/shared/loading-screen';
 import { ScrollToTop } from '@/components/shared/scroll-to-top';
-import { useEffect, useRef } from 'react';
-import { supabase } from '@/lib/supabaseClient';
-import { setQueryClient } from '@/lib/portal-auth';
 import { AuthProvider } from '@/hooks/use-auth';
+import { BrandTheme } from '@/components/shared/brand-theme';
 
 
 // Pages
 import Home from '@/pages/home';
 import Login from '@/pages/auth/login';
-import ChangePassword from '@/pages/auth/change-password';
-import ParentDashboard from '@/pages/parent/dashboard';
-import PrivacyPolicy from '@/pages/privacy-policy';
-import ParentChildren from '@/pages/parent/children';
-import ParentGrades from '@/pages/parent/grades';
-import ParentFees from '@/pages/parent/fees';
-import ParentAnnouncements from '@/pages/parent/announcements';
-import ParentNewsletters from '@/pages/parent/newsletters';
-import ParentPaymentSubmissions from '@/pages/parent/payment-submissions';
-import ParentPaymentHistory from '@/pages/parent/payment-history';
-import SchoolFees from '@/pages/school-fees';
+const ChangePassword = lazy(() => import('@/pages/auth/change-password'));
+const ParentDashboard = lazy(() => import('@/pages/parent/dashboard'));
+const PrivacyPolicy = lazy(() => import('@/pages/privacy-policy'));
+const ParentChildren = lazy(() => import('@/pages/parent/children'));
+const ParentGrades = lazy(() => import('@/pages/parent/grades'));
+const ParentFees = lazy(() => import('@/pages/parent/fees'));
+const ParentAnnouncements = lazy(() => import('@/pages/parent/announcements'));
+const ParentNewsletters = lazy(() => import('@/pages/parent/newsletters'));
+const ParentPaymentSubmissions = lazy(() => import('@/pages/parent/payment-submissions'));
+const ParentPaymentHistory = lazy(() => import('@/pages/parent/payment-history'));
 import NotFound from '@/pages/not-found';
 
 // Admin
-import AdminDashboard from '@/pages/admin/dashboard';
-import AdminStudents from '@/pages/admin/students';
-import AdminTeachers from '@/pages/admin/teachers';
-import AdminParents from '@/pages/admin/parents';
-import AdminClasses from '@/pages/admin/classes';
-import AdminSubjects from '@/pages/admin/subjects';
-import AdminStudentEnrollments from '@/pages/admin/student-enrollments';
-import AdminClassSubjects from '@/pages/admin/class-subjects';
-import AdminGrades from '@/pages/admin/grades';
-import AdminReports from '@/pages/admin/reports';
-import AdminSchoolFees from '@/pages/admin/school-fees';
-import AdminAnnouncements from '@/pages/admin/announcements';
-import AdminNewsletters from '@/pages/admin/newsletters';
-import AdminSettings from '@/pages/admin/settings';
+const AdminDashboard = lazy(() => import('@/pages/admin/dashboard'));
+const AdminStudents = lazy(() => import('@/pages/admin/students'));
+const AdminTeachers = lazy(() => import('@/pages/admin/teachers'));
+const AdminParents = lazy(() => import('@/pages/admin/parents'));
+const AdminClasses = lazy(() => import('@/pages/admin/classes'));
+const AdminSubjects = lazy(() => import('@/pages/admin/subjects'));
+const AdminStudentEnrollments = lazy(() => import('@/pages/admin/student-enrollments'));
+const AdminReportCards = lazy(() => import('@/pages/admin/report-cards'));
+const AdminReportRemarks = lazy(() => import('@/pages/admin/report-remarks'));
+const TeacherReportRemarks = lazy(() => import('@/pages/teacher/report-remarks'));
+const AdminClassSubjects = lazy(() => import('@/pages/admin/class-subjects'));
+const AdminGrades = lazy(() => import('@/pages/admin/grades'));
+const AdminReports = lazy(() => import('@/pages/admin/reports'));
+const AdminSchoolFees = lazy(() => import('@/pages/admin/school-fees'));
+const AdminAnnouncements = lazy(() => import('@/pages/admin/announcements'));
+const AdminNewsletters = lazy(() => import('@/pages/admin/newsletters'));
+const AdminSettings = lazy(() => import('@/pages/admin/settings'));
+const AdminAuditLog = lazy(() => import('@/pages/admin/audit-log'));
 
 // Teacher
-import TeacherDashboard from '@/pages/teacher/dashboard';
-import TeacherClasses from '@/pages/teacher/classes';
-import TeacherGrading from '@/pages/teacher/grading';
-import TeacherStudents from '@/pages/teacher/students';
-import TeacherAnnouncements from '@/pages/teacher/announcements';
-import TeacherHomework from '@/pages/teacher/homework';
-import TeacherNewsletters from '@/pages/teacher/newsletters';
+const TeacherDashboard = lazy(() => import('@/pages/teacher/dashboard'));
+const TeacherClasses = lazy(() => import('@/pages/teacher/classes'));
+const TeacherGrading = lazy(() => import('@/pages/teacher/grading'));
+const TeacherStudents = lazy(() => import('@/pages/teacher/students'));
+const TeacherAnnouncements = lazy(() => import('@/pages/teacher/announcements'));
+const TeacherHomework = lazy(() => import('@/pages/teacher/homework'));
+const TeacherNewsletters = lazy(() => import('@/pages/teacher/newsletters'));
 
 // Accountant
-import AccountantDashboard from '@/pages/accountant/dashboard';
-import AccountantClasses from '@/pages/accountant/classes';
-import AccountantPaymentReview from '@/pages/accountant/payment-review';
-import FinancialReports from '@/pages/accountant/financial-reports';
-import AccountantAnnouncements from '@/pages/accountant/announcements';
-import AccountantNewsletters from '@/pages/accountant/newsletters';
-import AccountantFeeConfigurationPage from '@/pages/accountant/fee-configuration';
+const AccountantDashboard = lazy(() => import('@/pages/accountant/dashboard'));
+const AccountantClasses = lazy(() => import('@/pages/accountant/classes'));
+const AccountantPaymentReview = lazy(() => import('@/pages/accountant/payment-review'));
+const FinancialReports = lazy(() => import('@/pages/accountant/financial-reports'));
+const AccountantAnnouncements = lazy(() => import('@/pages/accountant/announcements'));
+const AccountantNewsletters = lazy(() => import('@/pages/accountant/newsletters'));
+const AccountantFeeConfigurationPage = lazy(() => import('@/pages/accountant/fee-configuration'));
 
 // Student
-import StudentDashboard from '@/pages/student/dashboard';
-import StudentGrades from '@/pages/student/grades';
-import StudentAnnouncements from '@/pages/student/announcements';
-import StudentHomework from '@/pages/student/homework';
-import StudentNewsletters from '@/pages/student/newsletters';
+const StudentDashboard = lazy(() => import('@/pages/student/dashboard'));
+const StudentGrades = lazy(() => import('@/pages/student/grades'));
+const StudentAnnouncements = lazy(() => import('@/pages/student/announcements'));
+const StudentHomework = lazy(() => import('@/pages/student/homework'));
+const StudentNewsletters = lazy(() => import('@/pages/student/newsletters'));
 
-// Dev-only routes
-import ReportPreview from '@/pages/dev/report-preview';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -85,7 +86,6 @@ function Router() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/login" component={Login} />
-      <Route path="/school-fees" component={SchoolFees} />
       <Route path="/privacy-policy" component={PrivacyPolicy} />
       <Route path="/change-password" component={ChangePassword} />
 
@@ -98,6 +98,10 @@ function Router() {
       <Route path="/admin/classes" component={AdminClasses} />
       <Route path="/admin/subjects" component={AdminSubjects} />
       <Route path="/admin/student-enrollments" component={AdminStudentEnrollments} />
+      <Route path="/admin/report-cards" component={AdminReportCards} />
+      <Route path="/admin/report-remarks" component={AdminReportRemarks} />
+      <Route path="/admin/audit-log" component={AdminAuditLog} />
+      <Route path="/teacher/report-remarks" component={TeacherReportRemarks} />
       <Route path="/admin/class-subjects" component={AdminClassSubjects} />
       <Route path="/admin/grade-management" component={AdminGrades} />
       <Route path="/admin/grades" component={AdminGrades} />
@@ -142,42 +146,23 @@ function Router() {
       <Route path="/parent/announcements" component={ParentAnnouncements} />
       <Route path="/parent/newsletters" component={ParentNewsletters} />
 
-      {/* Dev-only Routes */}
-      {import.meta.env.DEV && <Route path="/dev/report-preview" component={ReportPreview} />}
-
       <Route component={NotFound} />
     </Switch>
   );
 }
 
 function App() {
-  const queryClientRef = useRef(queryClient);
-
-  useEffect(() => {
-    // Register query client for manual cache clearing on logout
-    setQueryClient(queryClientRef.current);
-
-    // Clear all cached data when auth state changes (sign in/sign out)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event) => {
-        if (event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED') {
-          // Clear all queries to prevent stale data from previous account
-          queryClientRef.current.clear();
-        }
-      }
-    );
-
-    return () => subscription.unsubscribe();
-  }, []);
-
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <AuthProvider>
+            <BrandTheme />
             <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
               <ScrollToTop />
-              <Router />
+              <Suspense fallback={<LoadingScreen />}>
+                <Router />
+              </Suspense>
             </WouterRouter>
           </AuthProvider>
           <Toaster position="top-center" richColors />

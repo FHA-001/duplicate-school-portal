@@ -19,8 +19,9 @@ import { brandingUrl } from '@/hooks/use-branding';
 type SchoolSettings = {
   school_name: string; short_name: string; motto: string | null; address: string | null; phone: string | null;
   email: string | null; website: string | null; principal_name: string | null;
-  logo_path: string | null; login_background_path: string | null;
+  logo_path: string | null; login_background_path: string | null; primary_color: string | null; principal_signature_path: string | null;
 };
+type Preset = { id: string; name: string; school_name: string; short_name: string; motto: string | null; address: string | null; phone: string | null; email: string | null; website: string | null; principal_name: string | null; primary_color: string | null; logo_path: string | null; login_background_path: string | null; principal_signature_path: string | null };
 type Level = { id: string; code: string; name: string; sort_order: number };
 type Component = { id?: string; code: string; name: string; max_score: number };
 
@@ -45,9 +46,11 @@ function SchoolDetails() {
   const save = useMutation({
     mutationFn: async (f: SchoolSettings) => {
       if (!f.school_name.trim() || !f.short_name.trim()) throw new Error('School name and short name are required.');
+      const colour = (f.primary_color ?? '').trim();
+      if (colour && !/^#[0-9a-fA-F]{6}$/.test(colour)) throw new Error('Brand colour must look like #1E3A8A.');
       const { error } = await supabase.from('school_settings').update({
         school_name: f.school_name.trim(), short_name: f.short_name.trim(), motto: f.motto, address: f.address,
-        phone: f.phone, email: f.email, website: f.website, principal_name: f.principal_name,
+        phone: f.phone, email: f.email, website: f.website, principal_name: f.principal_name, primary_color: colour || null,
       }).eq('id', true);
       if (error) throw error;
     },
@@ -72,6 +75,12 @@ function SchoolDetails() {
           {field('address', 'Address')}{field('phone', 'Phone')}
           {field('email', 'Email')}{field('website', 'Website')}
         </div>
+        <div className="space-y-2 max-w-sm"><Label htmlFor="primary_color">Brand colour</Label>
+          <div className="flex items-center gap-3">
+            <input type="color" aria-label="Pick brand colour" className="h-10 w-14 rounded border cursor-pointer" value={/^#[0-9a-fA-F]{6}$/.test(form.primary_color ?? '') ? form.primary_color! : '#1e3a8a'} onChange={(e) => setForm({ ...form, primary_color: e.target.value })} />
+            <Input id="primary_color" placeholder="#1E3A8A" value={form.primary_color ?? ''} onChange={(e) => setForm({ ...form, primary_color: e.target.value })} />
+          </div>
+          <p className="text-xs text-muted-foreground">Used for buttons and highlights across the portal and for report-card and receipt headers. Leave empty for the default.</p></div>
         <Button onClick={() => save.mutate(form)} disabled={save.isPending}>
           {save.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Save details
         </Button>
@@ -80,8 +89,15 @@ function SchoolDetails() {
   );
 }
 
+// Delete an old branding file only when no saved preset still points at it
+async function removeIfUnused(path: string | null) {
+  if (!path) return;
+  const { data } = await supabase.from('brand_presets').select('id').or(`logo_path.eq.${path},login_background_path.eq.${path},principal_signature_path.eq.${path}`).limit(1);
+  if (!data || data.length === 0) await supabase.storage.from('branding').remove([path]);
+}
+
 // ---------------------------------------------------------------- Branding uploads
-function ImageUploader({ title, description, column, currentPath }: { title: string; description: string; column: 'logo_path' | 'login_background_path'; currentPath: string | null }) {
+function ImageUploader({ title, description, column, currentPath }: { title: string; description: string; column: 'logo_path' | 'login_background_path' | 'principal_signature_path'; currentPath: string | null }) {
   const qc = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const upload = useMutation({
@@ -89,12 +105,12 @@ function ImageUploader({ title, description, column, currentPath }: { title: str
       if (!IMAGE_TYPES.includes(file.type)) throw new Error('Use a PNG, JPG or WebP image.');
       if (file.size > MAX_IMAGE_BYTES) throw new Error('Image must be 5 MB or smaller.');
       const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-      const path = `${column === 'logo_path' ? 'logo' : 'login-bg'}-${Date.now()}.${ext}`;
+      const path = `${column === 'logo_path' ? 'logo' : column === 'principal_signature_path' ? 'signature' : 'login-bg'}-${Date.now()}.${ext}`;
       const { error: upErr } = await supabase.storage.from('branding').upload(path, file, { contentType: file.type, upsert: false });
       if (upErr) throw upErr;
       const { error } = await supabase.from('school_settings').update({ [column]: path }).eq('id', true);
       if (error) { await supabase.storage.from('branding').remove([path]); throw error; }
-      if (currentPath) await supabase.storage.from('branding').remove([currentPath]);
+      await removeIfUnused(currentPath);
     },
     onSuccess: () => { toast.success(`${title} updated.`); qc.invalidateQueries({ queryKey: ['school_settings'] }); qc.invalidateQueries({ queryKey: ['branding'] }); },
     onError: (e) => toast.error(errMsg(e)),
@@ -103,7 +119,7 @@ function ImageUploader({ title, description, column, currentPath }: { title: str
     mutationFn: async () => {
       const { error } = await supabase.from('school_settings').update({ [column]: null }).eq('id', true);
       if (error) throw error;
-      if (currentPath) await supabase.storage.from('branding').remove([currentPath]);
+      await removeIfUnused(currentPath);
     },
     onSuccess: () => { toast.success(`${title} removed.`); qc.invalidateQueries({ queryKey: ['school_settings'] }); qc.invalidateQueries({ queryKey: ['branding'] }); },
     onError: (e) => toast.error(errMsg(e)),
@@ -135,9 +151,10 @@ function Branding() {
     queryFn: async () => { const { data, error } = await supabase.from('school_settings').select('*').single(); if (error) throw error; return data as SchoolSettings; },
   });
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 lg:grid-cols-3">
       <ImageUploader title="School logo" description="PNG, JPG or WebP, up to 5 MB. Square images look best." column="logo_path" currentPath={data?.logo_path ?? null} />
       <ImageUploader title="Login background" description="Shown beside the sign-in form on large screens. Landscape photo, up to 5 MB." column="login_background_path" currentPath={data?.login_background_path ?? null} />
+      <ImageUploader title="Principal signature" description="PNG with a transparent or white background works best. Printed on report cards." column="principal_signature_path" currentPath={data?.principal_signature_path ?? null} />
     </div>
   );
 }
@@ -300,6 +317,74 @@ function Calendar() {
   );
 }
 
+// ---------------------------------------------------------------- Brand presets (save / apply whole school identities)
+function BrandPresets() {
+  const qc = useQueryClient();
+  const [name, setName] = useState('');
+  const { data: current } = useQuery({
+    queryKey: ['school_settings'],
+    queryFn: async () => { const { data, error } = await supabase.from('school_settings').select('*').single(); if (error) throw error; return data as SchoolSettings; },
+  });
+  const { data: presets = [], isLoading } = useQuery({
+    queryKey: ['brand_presets'],
+    queryFn: async () => { const { data, error } = await supabase.from('brand_presets').select('*').order('created_at', { ascending: false }); if (error) throw error; return (data ?? []) as Preset[]; },
+  });
+  const refreshBrand = () => { ['school_settings', 'branding', 'brand_presets'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); };
+  const saveCurrent = useMutation({
+    mutationFn: async () => {
+      if (!current) throw new Error('Settings are still loading.');
+      if (name.trim().length < 2) throw new Error('Give the preset a name.');
+      const { error } = await supabase.from('brand_presets').insert({ name: name.trim(), school_name: current.school_name, short_name: current.short_name, motto: current.motto, address: current.address,
+        phone: current.phone, email: current.email, website: current.website, principal_name: current.principal_name, primary_color: current.primary_color,
+        logo_path: current.logo_path, login_background_path: current.login_background_path, principal_signature_path: current.principal_signature_path });
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success('Preset saved.'); setName(''); refreshBrand(); }, onError: (e) => toast.error(errMsg(e)),
+  });
+  const apply = useMutation({
+    mutationFn: async (p: Preset) => {
+      const { error } = await supabase.from('school_settings').update({ school_name: p.school_name, short_name: p.short_name, motto: p.motto, address: p.address, phone: p.phone, email: p.email, website: p.website,
+        principal_name: p.principal_name, primary_color: p.primary_color, logo_path: p.logo_path, login_background_path: p.login_background_path, principal_signature_path: p.principal_signature_path }).eq('id', true);
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success('Preset applied. The portal now shows this school.'); refreshBrand(); }, onError: (e) => toast.error(errMsg(e)),
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => { const { error } = await supabase.from('brand_presets').delete().eq('id', id); if (error) throw error; },
+    onSuccess: () => { toast.success('Preset deleted.'); refreshBrand(); }, onError: (e) => toast.error(errMsg(e)),
+  });
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader><CardTitle>Save the current look as a preset</CardTitle><CardDescription>Handy for demos: set up School A, save it, set up School B, save it, then switch with one click.</CardDescription></CardHeader>
+        <CardContent className="flex flex-wrap items-end gap-3">
+          <div className="space-y-2 min-w-64"><Label htmlFor="preset_name">Preset name</Label><Input id="preset_name" placeholder="e.g. Alpha College demo" value={name} onChange={(e) => setName(e.target.value)} /></div>
+          <Button onClick={() => saveCurrent.mutate()} disabled={saveCurrent.isPending}>{saveCurrent.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Save preset</Button>
+        </CardContent>
+      </Card>
+      {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : presets.length === 0 ? <p className="text-sm text-muted-foreground">No presets saved yet.</p> : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {presets.map((p) => {
+            const active = current && current.school_name === p.school_name && current.logo_path === p.logo_path && current.primary_color === p.primary_color;
+            const logo = brandingUrl(p.logo_path);
+            return (
+              <Card key={p.id}><CardContent className="p-4 flex items-center gap-4">
+                <div className="w-14 h-14 rounded-lg border flex items-center justify-center overflow-hidden shrink-0" style={{ borderColor: p.primary_color ?? undefined }}>
+                  {logo ? <img src={logo} alt="" className="max-w-full max-h-full object-contain" /> : <span className="text-xs text-muted-foreground">No logo</span>}</div>
+                <div className="min-w-0 flex-1"><div className="font-semibold truncate">{p.name}</div><div className="text-sm text-muted-foreground truncate">{p.school_name}</div>
+                  <div className="flex items-center gap-2 mt-1">{p.primary_color && <span className="inline-block w-4 h-4 rounded-full border" style={{ background: p.primary_color }} />}{active && <Badge>In use</Badge>}</div></div>
+                <div className="flex flex-col gap-2">
+                  <Button size="sm" onClick={() => apply.mutate(p)} disabled={apply.isPending || !!active}>Apply</Button>
+                  <Button size="sm" variant="ghost" onClick={() => { if (confirm(`Delete the preset "${p.name}"?`)) remove.mutate(p.id); }}><Trash2 className="w-4 h-4" /></Button>
+                </div>
+              </CardContent></Card>);
+          })}
+        </div>)}
+      <p className="text-xs text-muted-foreground">Presets only change the school identity (name, logo, colour, contacts, signature). Students, results and fees are not affected.</p>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- Page
 export default function AdminSettings() {
   return (
@@ -312,12 +397,14 @@ export default function AdminSettings() {
             <TabsTrigger value="branding">Logo &amp; login background</TabsTrigger>
             <TabsTrigger value="assessment">Assessment structure</TabsTrigger>
             <TabsTrigger value="calendar">Academic calendar</TabsTrigger>
+            <TabsTrigger value="presets">Brand presets</TabsTrigger>
             <TabsTrigger value="account">My account</TabsTrigger>
           </TabsList>
           <TabsContent value="school"><SchoolDetails /></TabsContent>
           <TabsContent value="branding"><Branding /></TabsContent>
           <TabsContent value="assessment"><AssessmentStructure /></TabsContent>
           <TabsContent value="calendar"><Calendar /></TabsContent>
+          <TabsContent value="presets"><BrandPresets /></TabsContent>
           <TabsContent value="account">
             <Card><CardHeader><CardTitle>My account</CardTitle><CardDescription>Change your own password.</CardDescription></CardHeader>
               <CardContent><Link href="/change-password"><Button variant="outline">Change my password</Button></Link></CardContent></Card>

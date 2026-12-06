@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { supabase } from '@/lib/supabaseClient';
 import { errorMessage } from '@/lib/edge';
 import { naira } from '@/lib/money';
+import { ReceiptButton } from '@/components/finance/receipt-button';
 import { termLabel, useTerms } from '@/hooks/use-school-data';
 import { fetchFeeSummary, useMyChildren } from '@/hooks/use-my-children';
 
@@ -76,8 +77,8 @@ export default function ParentFees() {
                 </div>
                 <Card><CardHeader><CardTitle className="text-base">Receipts for this term</CardTitle></CardHeader><CardContent className="p-0 overflow-x-auto">
                   {data.payments.length === 0 ? <p className="p-5 text-sm text-muted-foreground">No confirmed payments yet.</p> : (
-                    <Table><TableHeader><TableRow><TableHead>Receipt no.</TableHead><TableHead>Date</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
-                      <TableBody>{data.payments.map((p: any) => <TableRow key={p.id}><TableCell className="font-mono">{p.receipt_number}</TableCell><TableCell>{p.received_on}</TableCell><TableCell className="text-right">{naira(p.amount)}</TableCell></TableRow>)}</TableBody></Table>)}
+                    <Table><TableHeader><TableRow><TableHead>Receipt no.</TableHead><TableHead>Date</TableHead><TableHead className="text-right">Amount</TableHead><TableHead className="text-right">Receipt</TableHead></TableRow></TableHeader>
+                      <TableBody>{data.payments.map((p: any) => <TableRow key={p.id}><TableCell className="font-mono">{p.receipt_number}</TableCell><TableCell>{p.received_on}</TableCell><TableCell className="text-right">{naira(p.amount)}</TableCell><TableCell className="text-right"><ReceiptButton paymentId={p.id} /></TableCell></TableRow>)}</TableBody></Table>)}
                 </CardContent></Card>
               </>)}
           </div>)}

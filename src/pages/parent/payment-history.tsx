@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { supabase } from '@/lib/supabaseClient';
 import { errorMessage } from '@/lib/edge';
 import { naira } from '@/lib/money';
+import { ReceiptButton } from '@/components/finance/receipt-button';
 import { useMyChildren } from '@/hooks/use-my-children';
 
 const ALL = '__all__';
@@ -38,11 +39,11 @@ export default function ParentPaymentHistory() {
         <Card><CardContent className="p-0 overflow-x-auto">
           {isLoading ? <div className="p-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin" /></div> : error ? <p className="p-6 text-sm text-destructive">{errorMessage(error)}</p>
             : shown.length === 0 ? <p className="p-6 text-sm text-muted-foreground">No confirmed payments yet.</p> : (
-              <Table><TableHeader><TableRow><TableHead>Receipt no.</TableHead><TableHead>Date</TableHead><TableHead>Child</TableHead><TableHead>Term</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
+              <Table><TableHeader><TableRow><TableHead>Receipt no.</TableHead><TableHead>Date</TableHead><TableHead>Child</TableHead><TableHead>Term</TableHead><TableHead className="text-right">Amount</TableHead><TableHead className="text-right">Receipt</TableHead></TableRow></TableHeader>
                 <TableBody>{shown.map((r) => (
                   <TableRow key={r.id}><TableCell className="font-mono">{r.receipt_number}</TableCell><TableCell>{r.received_on}</TableCell>
                     <TableCell className="font-medium">{r.students?.profiles?.full_name}</TableCell><TableCell className="text-sm">{r.terms?.academic_sessions?.name} {r.terms?.name}</TableCell>
-                    <TableCell className="text-right">{naira(r.amount)}</TableCell></TableRow>))}</TableBody></Table>)}
+                    <TableCell className="text-right">{naira(r.amount)}</TableCell><TableCell className="text-right"><ReceiptButton paymentId={r.id} /></TableCell></TableRow>))}</TableBody></Table>)}
         </CardContent></Card>
         {shown.length > 0 && <p className="text-sm text-muted-foreground mt-3">Total confirmed: <b>{naira(total)}</b></p>}
       </DashboardLayout>

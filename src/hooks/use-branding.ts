@@ -7,9 +7,14 @@ export type Branding = {
   motto: string | null;
   logoUrl: string | null;
   backgroundUrl: string | null;
+  primaryColor: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
 };
 
-const FALLBACK: Branding = { school_name: 'School Portal', short_name: 'School', motto: null, logoUrl: null, backgroundUrl: null };
+const FALLBACK: Branding = { school_name: 'School Portal', short_name: 'School', motto: null, logoUrl: null, backgroundUrl: null, primaryColor: null, address: null, phone: null, email: null, website: null };
 
 export function brandingUrl(path?: string | null): string | null {
   if (!path) return null;
@@ -30,6 +35,8 @@ export function useBranding(): Branding {
         motto: data.motto ?? null,
         logoUrl: brandingUrl(data.logo_path),
         backgroundUrl: brandingUrl(data.login_background_path),
+        primaryColor: data.primary_color ?? null,
+        address: data.address ?? null, phone: data.phone ?? null, email: data.email ?? null, website: data.website ?? null,
       };
     },
   });

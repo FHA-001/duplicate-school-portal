@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { TISLogo } from './tis-logo';
+import { SchoolLogo } from './school-logo';
 
 export function LoadingScreen() {
   return (
@@ -9,7 +9,7 @@ export function LoadingScreen() {
         transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
         className="mb-8"
       >
-        <TISLogo size="lg" />
+        <SchoolLogo size="lg" />
       </motion.div>
       <div className="flex items-center gap-2 text-muted-foreground font-medium">
         <motion.div

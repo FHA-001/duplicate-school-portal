@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { errorMessage } from '@/lib/edge';
 import { fmt, gradeFor } from '@/lib/results';
 import { termLabel, useGradingBands, useTerms } from '@/hooks/use-school-data';
+import { ReportCardButton } from '@/components/results/report-card-button';
 
 type Row = { score: number | null; is_exempt: boolean; component_id: string;
   assessment_components: { name: string; max_score: number; sort_order: number } | null;
@@ -76,6 +77,7 @@ export function ResultsView({ studentId }: { studentId: string }) {
             </Table>
           )}
       </CardContent></Card>
+      {table.list.length > 0 && <ReportCardButton studentId={studentId} termId={effectiveTerm} />}
       {table.average !== null && <p className="text-sm text-muted-foreground">Average across {table.list.filter((l) => l.total !== null).length} subject(s): <b>{fmt(Math.round(table.average * 100) / 100)}</b></p>}
     </div>
   );

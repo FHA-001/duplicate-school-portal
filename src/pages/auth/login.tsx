@@ -4,7 +4,7 @@ import { Eye, EyeOff, Loader2, LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { TISLogo } from '@/components/shared/tis-logo';
+import { SchoolLogo } from '@/components/shared/school-logo';
 import { useAuth } from '@/hooks/use-auth';
 import { useBranding } from '@/hooks/use-branding';
 import { roleHome } from '@/lib/auth';
@@ -52,7 +52,7 @@ export default function Login() {
       <div className="flex items-center justify-center p-6">
         <form onSubmit={onSubmit} className="w-full max-w-sm space-y-6" noValidate>
           <div className="space-y-4 text-center lg:text-left">
-            <div className="flex justify-center lg:justify-start"><TISLogo size="lg" /></div>
+            <div className="flex justify-center lg:justify-start"><SchoolLogo size="lg" /></div>
             <div>
               <h1 className="text-2xl font-heading font-bold">Sign in</h1>
               <p className="text-sm text-muted-foreground mt-1">{branding.school_name} portal</p>

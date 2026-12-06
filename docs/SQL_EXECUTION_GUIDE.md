@@ -22,6 +22,8 @@ Open each file from `supabase/sql/` in Notepad/VS Code, copy all, paste, Run.
 | 15 | 015_seed_defaults.sql | 4 levels, score structures, A1-F9 bands |
 | 16 | 017_service_role_grants.sql | lets the server-side Edge Functions read/write tables (REQUIRED on newer Supabase projects) |
 | 17 | 018_communication_notifications.sql | removes lesson planning; adds automatic notifications for announcements, newsletters, homework |
+| 18 | 019_report_card_branding.sql | brand colour + signature, brand presets, class position, report remarks |
+| 19 | 020_public_school_contacts.sql | public landing/login page can show the school's published contact details |
 | - | **Create the first admin user (below)** | |
 | 18 | 016_bootstrap_first_admin.sql | creates the first admin profile (one-time) |
 | 19 | tests/901_verify_installation.sql | read-only check: every row must show `ok = true` |
@@ -36,10 +38,11 @@ Open each file from `supabase/sql/` in Notepad/VS Code, copy all, paste, Run.
 
 ## Rules
 - Run files in order. If a file errors, **stop and send me the exact error text**; do not skip ahead.
-- Files 010, 013, 014, 015, 017, 018 are safe to re-run. (If you already ran 016, just run 018 now: order only matters for a fresh install.) After adding any new function later, re-run 013.
+- Files 010, 013, 014, 015, 017, 018, 019, 020 are safe to re-run. NOTE: re-running 010 wipes and rebuilds all table policies, so run 019 again afterwards (and 013 if you added functions). (If you already ran 016, just run 018 now: order only matters for a fresh install.) After adding any new function later, re-run 013.
 - Do not edit tables by hand in the Table Editor (it bypasses the workflow rules).
 
 ## Recovery
 Nothing is dropped by these files. If something goes wrong on a *fresh, empty* project, the simplest recovery is to
 reset the database in Project Settings and re-run from file 001. Never do that after real data exists.
 | 21 | tests/902_communication_tests.sql | tests announcements, newsletters, homework rules + notifications (rolls back); must end 'ALL TESTS PASSED' |
+| 22 | tests/903_report_card_tests.sql | tests positions, remarks, presets, colour rules (rolls back); must end 'ALL TESTS PASSED' |

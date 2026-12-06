@@ -16,6 +16,7 @@ import { errorMessage } from '@/lib/edge';
 import { downloadCsv } from '@/lib/csv';
 import { fetchAll } from '@/lib/fetch-all';
 import { naira } from '@/lib/money';
+import { ReceiptButton } from '@/components/finance/receipt-button';
 import { termLabel, useTerms } from '@/hooks/use-school-data';
 import { useTermFeeStatus } from '@/hooks/use-reports';
 
@@ -39,9 +40,9 @@ function Register({ termId }: { termId: string }) {
       </div>
       <Card><CardContent className="p-0 overflow-x-auto">
         {shown.length === 0 ? <p className="p-6 text-sm text-muted-foreground">No receipts in this period.</p> : (
-          <Table><TableHeader><TableRow><TableHead>Receipt</TableHead><TableHead>Date</TableHead><TableHead>Student</TableHead><TableHead>Class</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
-            <TableBody>{shown.map((r) => <TableRow key={r.id}><TableCell className="font-mono">{r.receipt_number}</TableCell><TableCell>{r.received_on}</TableCell><TableCell className="font-medium">{r.students?.profiles?.full_name}</TableCell><TableCell>{r.students?.classes?.name}</TableCell><TableCell className="text-right">{naira(r.amount)}</TableCell></TableRow>)}
-              <TableRow className="font-semibold"><TableCell colSpan={4}>Total ({shown.length} receipts)</TableCell><TableCell className="text-right">{naira(total)}</TableCell></TableRow></TableBody></Table>)}
+          <Table><TableHeader><TableRow><TableHead>Receipt</TableHead><TableHead>Date</TableHead><TableHead>Student</TableHead><TableHead>Class</TableHead><TableHead className="text-right">Amount</TableHead><TableHead className="text-right">Receipt</TableHead></TableRow></TableHeader>
+            <TableBody>{shown.map((r) => <TableRow key={r.id}><TableCell className="font-mono">{r.receipt_number}</TableCell><TableCell>{r.received_on}</TableCell><TableCell className="font-medium">{r.students?.profiles?.full_name}</TableCell><TableCell>{r.students?.classes?.name}</TableCell><TableCell className="text-right">{naira(r.amount)}</TableCell><TableCell className="text-right"><ReceiptButton paymentId={r.id} /></TableCell></TableRow>)}
+              <TableRow className="font-semibold"><TableCell colSpan={4}>Total ({shown.length} receipts)</TableCell><TableCell className="text-right">{naira(total)}</TableCell><TableCell /></TableRow></TableBody></Table>)}
       </CardContent></Card>
     </div>
   );

@@ -1,8 +1,10 @@
 import { Card, CardContent } from '@/components/ui/card';
-import { SCHOOL } from '@/lib/app-config';
+import { useBranding } from '@/hooks/use-branding';
 import { Shield, Mail, Phone, MapPin } from 'lucide-react';
 
 export default function PrivacyPolicy() {
+  const b = useBranding();
+  const SCHOOL = { name: b.school_name, fullAddress: b.address ?? '', email: b.email ?? '', phone: b.phone ?? '' };
   return (
     <div className="min-h-screen bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800">
       <div className="container mx-auto px-4 py-12 max-w-4xl">
@@ -12,7 +14,7 @@ export default function PrivacyPolicy() {
               <Shield className="w-16 h-16 text-gold-500" />
             </div>
             <h1 className="text-3xl font-heading font-bold text-white mb-2">Privacy Policy</h1>
-            <p className="text-navy-200 text-sm">Last updated: July 2026</p>
+            <p className="text-navy-200 text-sm">Last updated: December 2026</p>
           </div>
           
           <div className="p-8 space-y-8">

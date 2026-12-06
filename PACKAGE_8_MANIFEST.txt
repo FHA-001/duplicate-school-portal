@@ -1,0 +1,5 @@
+PACKAGE 8 - REPORT CARDS, RECEIPTS, BRANDING (extract OVER the project folder; choose Replace)
+1) Run supabase/sql/019_report_card_branding.sql in the Supabase SQL Editor (safe to re-run).
+2) Optional check: run supabase/sql/tests/903_report_card_tests.sql (must end ALL TESTS PASSED; keeps no data).
+3) npm run build, npm run dev. In Admin > Settings set the brand colour and upload logo + signature, then test as in the chat message.
+4) Commit + push (Vercel redeploys). No function to redeploy.

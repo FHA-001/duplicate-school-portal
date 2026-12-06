@@ -51,3 +51,19 @@
 - Fixed: lists now load beyond Supabase's 1000-rows-per-request limit (students, parents' child list, teacher students).
 - Verified here: build succeeds and the whole project now type-checks with 0 errors. NOT tested on the live project yet.
 - NOT done: report card PDF, public landing page (/), removal of unused old reference code, final security/hardening review, handover documents.
+
+## Package 8 (2026-12-05) - report card PDF, receipts, brand colour/presets, remarks, positions
+- Implemented: Report card PDF built from Settings (school name, address, contacts, motto, logo, brand colour, principal signature), student details, subject table with the level's own score columns, total/grade/remark per subject, class position and average, class-teacher and principal/head-teacher remarks (automatic remark when none written), grading key, page numbers. Download for students (own), parents (linked children) and admin (single or whole class as a ZIP). Official receipt PDF (A5, amount in words) for parents and accountants. Brand colour theming of the portal; principal signature upload; Brand presets (save / apply a whole school identity). Report Remarks pages for class teachers and admin. Admin pages: Report Cards, Report Remarks.
+- Database (SQL 019): brand colour and signature columns, brand_presets, report_remarks, get_class_position(), save_report_remark(). Tested on the local test database (tests/903, 22 checks) with 900/901/902 still passing.
+- Verified here: build succeeds, 0 TypeScript errors; sample PDFs generated and inspected (normal, very long school name, 24 subjects over two pages, empty results, head-teacher wording).
+- NOT verified on the live project yet (logo loading from storage, downloads in your browser).
+- Not done: removal of unused old reference code, public landing page, phone-install, audit log page, CSV import, promotion tool, final hardening/handover.
+
+## Package 9 (2026-12-06) - cleanup, landing page, install-on-phone, audit log
+- Removed: ~30 unused files from the old reference app (old data hooks, old auth/report/receipt code, old public fees page, dev preview, leftover pages). Nothing the live app uses was removed (checked by tracing every import from the app entry point). The TIS-named logo component is now SchoolLogo.
+- Implemented: public landing page at `/` using the school's name, motto, logo, colour, background and contact details (signed-in visitors go straight to their area); privacy policy now uses the school's own details; Admin > Audit Log (who did what, search, filter, CSV, load older); installable app (icons, manifest, minimal service worker that caches nothing); browser tab title and phone address-bar colour follow the school; page zoom no longer blocked.
+- Performance: pages now load on demand; the first download is about half the size (main bundle 469 KB -> 213 KB gzip). PDF and ZIP libraries load only when a PDF is requested.
+- Removed a refetch-everything-on-token-refresh behaviour left from the old app.
+- Database (SQL 020): public branding now includes the school's published address, phone, email, website. Tests 900/902/903 still pass locally.
+- Verified here: build succeeds, 0 TypeScript errors. NOT yet tested on the live project / on a phone.
+- Not done: CSV import + login slips, promotion tool, final hardening/handover.

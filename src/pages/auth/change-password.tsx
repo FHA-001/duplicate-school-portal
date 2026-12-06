@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { TISLogo } from '@/components/shared/tis-logo';
+import { SchoolLogo } from '@/components/shared/school-logo';
 import { LoadingScreen } from '@/components/shared/loading-screen';
 import { useAuth } from '@/hooks/use-auth';
 import { roleHome } from '@/lib/auth';
@@ -54,7 +54,7 @@ export default function ChangePassword() {
     <div className="min-h-[100dvh] flex items-center justify-center p-6 bg-background">
       <form onSubmit={onSubmit} className="w-full max-w-sm space-y-6" noValidate>
         <div className="space-y-3 text-center">
-          <div className="flex justify-center"><TISLogo size="lg" /></div>
+          <div className="flex justify-center"><SchoolLogo size="lg" /></div>
           <h1 className="text-2xl font-heading font-bold">{forced ? 'Set a new password' : 'Change password'}</h1>
           {forced && <p className="text-sm text-muted-foreground">For your security, choose a new password before continuing.</p>}
         </div>
