@@ -1,0 +1,41 @@
+PACKAGE 9 - CLEANUP, LANDING PAGE, INSTALL-ON-PHONE, AUDIT LOG (extract OVER the project folder; choose Replace)
+1) Run supabase/sql/020_public_school_contacts.sql in the Supabase SQL Editor (safe to re-run).
+2) DELETE the old files (a ZIP cannot delete). In PowerShell, from inside the project folder, paste:
+
+Remove-Item -LiteralPath 'src\components\shared\empty-state.tsx' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\components\shared\stat-card.tsx' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\components\shared\tis-logo.tsx' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-academics.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-accountant-classes.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-accountant-fees.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-accountant.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-announcements.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-enrollments.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-finance.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-homework.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-lesson-plans.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-newsletters.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-parents.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-portal-account-status.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-portal-identity.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-records.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-school-fees.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\hooks\use-users.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\lib\app-config.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\lib\auth-utils.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\lib\portal-auth.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\lib\rate-limiter.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\lib\receipt-generator.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\lib\reportCardData.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\lib\reportCardPdf.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\lib\routes.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\lib\validation.ts' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\pages\admin\grade-management.tsx' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\pages\admin\student-directory.tsx' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\pages\dev\report-preview.tsx' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\pages\parent.tsx' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\pages\school-fees.tsx' -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'src\pages\teacher\lesson-planning.tsx' -ErrorAction SilentlyContinue
+
+3) npm run build, npm run dev (check the landing page at /, Admin > Audit Log).
+4) Commit + push. Because files were deleted, use:  git add -A PACKAGE_9_MANIFEST.txt docs src public supabase vercel.json index.html
