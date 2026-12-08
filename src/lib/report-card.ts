@@ -47,7 +47,7 @@ export async function loadReportCardData(studentId: string, termId: string, shar
     supabase.from('terms').select('name, academic_sessions(name)').eq('id', termId).single(),
     supabase.from('students').select('admission_number, gender, date_of_birth, class_id, profiles(full_name), classes(name, level_id, levels(code), class_teacher:teachers(profiles(full_name)))').eq('id', studentId).single(),
     supabase.from('score_entries')
-      .select('score, is_exempt, component_id, assessment_components(name, max_score, sort_order), result_sheets!inner(term_id, status, class_subjects(subjects(name)))')
+      .select('score, is_exempt, component_id, assessment_components(name, max_score, sort_order), result_sheets!inner(term_id, status, class_subjects(subjects(name), classes(name, levels(code), class_teacher:teachers(profiles(full_name)))))')
       .eq('student_id', studentId).eq('result_sheets.term_id', termId).eq('result_sheets.status', 'published'),
     supabase.rpc('get_class_position', { p_student: studentId, p_term: termId }),
     supabase.from('report_remarks').select('class_teacher_remark, principal_remark').eq('student_id', studentId).eq('term_id', termId).maybeSingle(),
@@ -77,11 +77,13 @@ export async function loadReportCardData(studentId: string, termId: string, shar
   const position = posQ.error ? null : (posQ.data as ReportCardData['position']);
   const avg = position?.average ?? (subjects.filter((s) => s.total !== null).length ? subjects.reduce((a, s) => a + (s.total ?? 0), 0) / subjects.filter((s) => s.total !== null).length : null);
   const rm: any = remarkQ.data;
+  // after promotion the student's current class differs from the class these results were recorded in
+  const histClass: any = ((entriesQ.data ?? []) as any[]).map((r) => r.result_sheets?.class_subjects?.classes).find(Boolean);
   return {
     school: assets.school, bands: assets.bands,
     term: { name: term.name, session: term.academic_sessions?.name ?? '' },
-    student: { name: st.profiles?.full_name ?? '', admission: st.admission_number, gender: st.gender, dob: st.date_of_birth, className: st.classes?.name ?? '',
-      classTeacher: st.classes?.class_teacher?.profiles?.full_name ?? null, levelCode: st.classes?.levels?.code ?? '' },
+    student: { name: st.profiles?.full_name ?? '', admission: st.admission_number, gender: st.gender, dob: st.date_of_birth, className: histClass?.name ?? st.classes?.name ?? '',
+      classTeacher: histClass?.class_teacher?.profiles?.full_name ?? st.classes?.class_teacher?.profiles?.full_name ?? null, levelCode: histClass?.levels?.code ?? st.classes?.levels?.code ?? '' },
     components, subjects, position,
     remarks: {
       classTeacher: rm?.class_teacher_remark || (avg !== null ? getClassTeacherRemark(avg) : ''),

@@ -44,6 +44,8 @@ const AdminAnnouncements = lazy(() => import('@/pages/admin/announcements'));
 const AdminNewsletters = lazy(() => import('@/pages/admin/newsletters'));
 const AdminSettings = lazy(() => import('@/pages/admin/settings'));
 const AdminAuditLog = lazy(() => import('@/pages/admin/audit-log'));
+const AdminStudentImport = lazy(() => import('@/pages/admin/student-import'));
+const AdminPromotion = lazy(() => import('@/pages/admin/promotion'));
 
 // Teacher
 const TeacherDashboard = lazy(() => import('@/pages/teacher/dashboard'));
@@ -101,6 +103,8 @@ function Router() {
       <Route path="/admin/report-cards" component={AdminReportCards} />
       <Route path="/admin/report-remarks" component={AdminReportRemarks} />
       <Route path="/admin/audit-log" component={AdminAuditLog} />
+      <Route path="/admin/student-import" component={AdminStudentImport} />
+      <Route path="/admin/promotion" component={AdminPromotion} />
       <Route path="/teacher/report-remarks" component={TeacherReportRemarks} />
       <Route path="/admin/class-subjects" component={AdminClassSubjects} />
       <Route path="/admin/grade-management" component={AdminGrades} />

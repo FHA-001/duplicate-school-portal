@@ -1,6 +1,7 @@
 import { ReactNode, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+  Upload,
   ShieldCheck,
   Wallet,
   LayoutDashboard,
@@ -80,6 +81,8 @@ const adminNavSections: NavSection[] = [
     title: 'People',
     items: [
       { label: 'Students', path: '/admin/students', icon: GraduationCap },
+      { label: 'Student Import', path: '/admin/student-import', icon: Upload },
+      { label: 'Promotion', path: '/admin/promotion', icon: TrendingUp },
       { label: 'Teachers', path: '/admin/teachers', icon: Users },
       { label: 'Parents', path: '/admin/parents', icon: ParentsIcon },
     ]

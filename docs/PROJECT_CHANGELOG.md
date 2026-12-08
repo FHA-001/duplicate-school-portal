@@ -67,3 +67,11 @@
 - Database (SQL 020): public branding now includes the school's published address, phone, email, website. Tests 900/902/903 still pass locally.
 - Verified here: build succeeds, 0 TypeScript errors. NOT yet tested on the live project / on a phone.
 - Not done: CSV import + login slips, promotion tool, final hardening/handover.
+
+## Package 10 (2026-12-06) - bulk import, login slips, promotion
+- Implemented: Admin > Student Import: download a CSV template, upload a file (up to 500 students), see a row-by-row check (class exists, dates, gender, duplicate admission numbers, parent email), import valid rows, optional parent accounts created and linked from parent_name/parent_phone/parent_email columns (one account per distinct email/phone, all their children linked). Printable login slips (8 per A4 page, school logo/name/colour) and a logins CSV; passwords exist only on that screen and a warning stops accidental page closing. 'Reset a class's passwords' gives every active student in a class a new unique password and prints slips.
+- Implemented: Admin > Promotion: pick what happens to each class (stay / move to a class / graduate), 'Suggest next classes' from class names, per-class 'repeating' students, type-PROMOTE confirmation; one atomic database step (so JSS1->JSS2 and JSS2->JSS3 can run together); audited.
+- Fixed (found while designing promotion): after a student moves class, their old published results/report cards would have disappeared and class positions would have been wrong. Visibility now follows 'this sheet holds my/my child's scores'; positions use the class the results were published for; the report card prints the class of that term. Verified by tests/904 (22 checks) with 900, 902, 903 still passing.
+- Known limits (documented): fee figures use the student's CURRENT class, and unpaid balances are not carried forward (finish fee collection before promoting); after promotion the old class teacher's name may not show on an old report card for the student.
+- Verified here: build succeeds, 0 TypeScript errors, CSV reader tested (quotes, commas, newlines, BOM, semicolons), login-slip PDF generated and inspected. NOT yet tested on the live project.
+- Not done: final security/hardening pass and handover documents.

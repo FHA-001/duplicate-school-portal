@@ -1,0 +1,5 @@
+PACKAGE 10 - IMPORT, LOGIN SLIPS, PROMOTION (extract OVER the project folder; choose Replace)
+1) Run supabase/sql/021_promotion_and_history.sql in the Supabase SQL Editor (safe to re-run). IMPORTANT: it fixes old results disappearing after a student changes class.
+2) Optional check: run supabase/sql/tests/904_promotion_tests.sql (must end ALL TESTS PASSED; keeps no data).
+3) npm run build, npm run dev. Try Admin > Student Import with the template (use 2-3 made-up students), print the slips; do NOT try Promotion on real data until you have read the checklist on that page.
+4) Commit + push. No function to redeploy.
